@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "wisp-test",
+	"version": "1.0.0",
+	"name": "Wisp Tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": [
+			{
+				"value": "net.jerryxf.wisp.test.WispClientGameTest",
+				"adapter": "kotlin"
+			}
+		]
+	}
+}

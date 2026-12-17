@@ -12,6 +12,11 @@ repositories {
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
+	maven {
+		name = 'Meteor'
+		url = 'https://maven.meteordev.org/snapshots'
+		content { includeGroup 'meteordevelopment' }
+	}
 }
 
 loom {
@@ -23,6 +28,26 @@ loom {
 			sourceSet sourceSets.client
 		}
 	}
+
+	runs {
+		client {
+			// ./gradlew runClient -Paudit: apply every mixin, then quit. See WispClient.
+			if (project.hasProperty('audit')) {
+				vmArg '-Dwisp.audit=true'
+			}
+		}
+	}
+}
+
+fabricApi {
+	// ./gradlew runClientGameTest: starts a real client, runs src/gametest against it, then quits.
+	configureTests {
+		createSourceSet = true
+		modId = 'wisp-test'
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
 }
 
 dependencies {
@@ -32,7 +57,14 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-    implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+	implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
+
+	// Meteor Client in the dev client only; toggle with dev_meteor in gradle.properties.
+	if (project.dev_meteor.toBoolean()) {
+		localRuntime("meteordevelopment:meteor-client:${project.minecraft_version}-SNAPSHOT") {
+			transitive = false
+		}
+	}
 }
 
 processResources {
