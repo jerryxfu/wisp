@@ -10,7 +10,10 @@ import net.jerryxf.wisp.client.command.WispCommand
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.MenuAccess
+import net.jerryxf.wisp.client.menu.PacketPanel
 import net.jerryxf.wisp.client.net.PacketDelay
+import net.jerryxf.wisp.client.net.PacketKinds
+import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
@@ -37,14 +40,17 @@ object WispClient : ClientModInitializer {
 		// Delayed packets are released every tick and, for finer timing, every rendered frame.
 		ClientTickEvents.START_CLIENT_TICK.register { PacketDelay.pump() }
 		WorldRender.register { PacketDelay.pump() }
+		ClientTickEvents.END_CLIENT_TICK.register(PacketLog::tick)
 		ClientPlayConnectionEvents.DISCONNECT.register { listener, _ ->
 			PacketDelay.clear()
+			PacketKinds.onLeaveWorld()
 			ServerAccess.onLeaveWorld(listener.connection)
 			MasterSwitch.onLeaveWorld()
 		}
 
 		WispCommand.register()
 		MenuAccess.register()
+		PacketPanel.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		Baritone.register()

@@ -1,17 +1,18 @@
 package net.jerryxf.wisp.client.net
 
 import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.HoverEvent
 import net.minecraft.network.protocol.BundlePacket
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.PacketFlow
-import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
 
-enum class PacketAction { PASSED, DELAYED, DROPPED }
+enum class PacketAction { PASSED, DELAYED, HELD, DROPPED }
 
 class PacketEntry(
 	val seq: Long,
@@ -24,13 +25,13 @@ class PacketEntry(
 	val flow: PacketFlow get() = packet.type().flow()
 
 	/** `#12 ← clientbound/minecraft:set_time`, plus a marker when the packet was not passed straight through. */
-	fun summary(): String {
+	fun summary(short: Boolean = false): String {
 		val arrow = if (flow == PacketFlow.CLIENTBOUND) "←" else "→"
 		val notes = buildString {
 			if (bundled) append(" (bundled)")
 			if (action != PacketAction.PASSED) append(" [").append(action.name.lowercase()).append(']')
 		}
-		return "#$seq $arrow $id$notes"
+		return "#$seq $arrow ${if (short) id.substringAfter('/').removePrefix("minecraft:") else id}$notes"
 	}
 }
 
@@ -42,8 +43,8 @@ class PacketEntry(
  */
 object PacketLog {
 	const val CAPACITY = 1024
+	private const val LINES_PER_TICK = 5
 
-	private val fileLogger = LoggerFactory.getLogger("wisp/packets")
 	private val ring = ArrayDeque<PacketEntry>(CAPACITY)
 	private val counts = ConcurrentHashMap<String, LongAdder>()
 	private val nextSeq = AtomicLong(1)
@@ -52,16 +53,13 @@ object PacketLog {
 	@Volatile
 	var enabled = false
 
-	/** Write every recorded packet, with its fields, to `logs/latest.log`. */
-	@Volatile
-	var toFile = false
+	/** Lines for chat that were not shown yet, and how many more there were. */
+	private val lines = ArrayList<PacketEntry>()
+	private var skipped = 0
 
-	/** Echo every recorded packet to chat. Set an include filter first or this floods. */
-	@Volatile
-	var toChat = false
-
+	/** Counts every packet. Records it when recording is on, or when the player wants its kind in chat. */
 	fun record(packet: Packet<*>, action: PacketAction, bundled: Boolean = false) {
-		if (!enabled || !MasterSwitch.allowsSafe) return
+		if (!MasterSwitch.allowsSafe) return
 
 		// A bundle is only a wrapper the server uses to apply several packets in the same tick.
 		if (packet is BundlePacket<*>) {
@@ -69,29 +67,44 @@ object PacketLog {
 			return
 		}
 
-		val id = packet.type().toString()
+		val kind = PacketKinds.of(packet.type())
+		val id = kind?.id ?: packet.type().toString()
 		counts.computeIfAbsent(id) { LongAdder() }.increment()
-		if (!PacketFilter.shouldLog(id)) return
+		val toChat = kind?.log == true
+		if (!toChat && !(enabled && PacketFilter.shouldRecord(id))) return
 
 		val entry = PacketEntry(nextSeq.getAndIncrement(), System.nanoTime(), id, packet, action, bundled)
 		synchronized(ring) {
 			if (ring.size >= CAPACITY) ring.removeFirst()
 			ring.addLast(entry)
 		}
+		if (toChat) synchronized(lines) { if (lines.size < LINES_PER_TICK) lines += entry else skipped++ }
+	}
 
-		if (toFile) fileLogger.info("{} {}", entry.summary(), PacketDescriber.describe(packet))
-		if (toChat) {
-			val minecraft = Minecraft.getInstance()
-			// Chat may only be touched from the client thread.
-			minecraft.execute { minecraft.player?.sendSystemMessage(Component.literal(entry.summary())) }
+	/** Shows what came in since the last tick in chat. Not more than a few lines: the game also writes its chat to the log file. */
+	fun tick(minecraft: Minecraft) {
+		val (entries, more) = synchronized(lines) {
+			if (lines.isEmpty()) return
+			(lines.toList() to skipped).also {
+				lines.clear()
+				skipped = 0
+			}
 		}
+		val player = minecraft.player ?: return
+		for (entry in entries) {
+			val fields = HoverEvent.ShowText(Component.literal(PacketDescriber.describe(entry.packet)))
+			player.sendSystemMessage(Component.literal(entry.summary(short = true)).withStyle { it.withHoverEvent(fields) })
+		}
+		if (more > 0) player.sendSystemMessage(Component.literal("and $more more").withStyle(ChatFormatting.GRAY))
 	}
 
 	fun tail(count: Int): List<PacketEntry> = synchronized(ring) { ring.takeLast(count) }
 
 	fun find(seq: Long): PacketEntry? = synchronized(ring) { ring.firstOrNull { it.seq == seq } }
 
-	/** Packet ids seen this session with how often, most frequent first. Counts ignore the log filters. */
+	fun count(kind: PacketKind): Long = counts[kind.id]?.sum() ?: 0
+
+	/** Packet ids seen this session with how often, most frequent first. Counts ignore the filters. */
 	fun stats(): List<Pair<String, Long>> =
 		counts.map { it.key to it.value.sum() }.sortedByDescending { it.second }
 

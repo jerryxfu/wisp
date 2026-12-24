@@ -160,13 +160,15 @@ class ElytraGameTest : FabricClientGameTest {
 			Wisp.logger.info("Elytra: {} seconds of wear after {} ticks of flying", used, tick)
 			check(used in tick / 20 - 5..tick / 20 + 25) { "the elytra lost $used seconds in $tick ticks" }
 			for ((elytra, expected) in listOf(
-				"[damage=380,enchantments={unbreaking:3}]" to "~3:24", "[unbreakable={}]" to "null", "[damage=340]" to "1:31",
+				"[damage=380,enchantments={unbreaking:3}]" to "~3:24", "[damage=380]" to "0:51", "[damage=410]" to "0:21", "[unbreakable={}]" to "null", "[damage=340]" to "1:31",
 			)) {
 				server.runCommand("item replace entity @p armor.chest with minecraft:elytra$elytra")
 				context.takeOff(server, height = 60)
 				context.waitTicks(3)
 				val shown = context.fromClient { ElytraHud.time.toString() }
-				check(shown == expected || expected == "1:31" && shown == "1:30") { "elytra$elytra: $shown, expected $expected" }
+				// A second may already have passed.
+				check(shown == expected || expected == "1:31" && shown == "1:30" || expected == "0:51" && shown == "0:50" || expected == "0:21" && shown == "0:20") { "elytra$elytra: $shown, expected $expected" }
+				if (expected.startsWith("0:")) context.liveScreenshot("wisp-elytra-wear-${expected.substring(2)}")
 				if (expected == "1:31") context.liveScreenshot("wisp-elytra-time")
 				context.land(server, ground)
 			}

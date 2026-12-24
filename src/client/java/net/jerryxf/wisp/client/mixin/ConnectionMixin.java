@@ -30,7 +30,7 @@ public abstract class ConnectionMixin {
 		cancellable = true
 	)
 	private void wisp$onSend(Packet<?> packet, @Nullable ChannelFutureListener listener, boolean flush, CallbackInfo ci) {
-		if (PacketTap.onSend((Connection) (Object) this, packet, listener, flush)) {
+		if (PacketTap.onSend((Connection) (Object) this, packet, listener)) {
 			ci.cancel();
 		}
 	}

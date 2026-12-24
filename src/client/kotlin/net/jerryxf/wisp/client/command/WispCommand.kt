@@ -14,8 +14,11 @@ import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketDescriber
 import net.jerryxf.wisp.client.net.PacketFilter
+import net.jerryxf.wisp.client.net.PacketKind
+import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
+import net.jerryxf.wisp.client.net.Treatment
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
@@ -119,12 +122,29 @@ object WispCommand {
 	private fun packets(): Node = literal("packets")
 		.executes { status(it) }
 		.then(flag("record", PacketLog::enabled))
-		.then(flag("log", PacketLog::toFile, Features.packetLog))
-		.then(flag("chat", PacketLog::toChat, Features.packetLog))
 		.then(flag("control", PacketTap::control, Features.packetControl))
 		.then(pattern("include", PacketFilter.include))
 		.then(pattern("exclude", PacketFilter.exclude))
-		.then(pattern("drop", PacketFilter.drop, Features.packetControl))
+		.then(literal("normal").then(kind { ctx, kind -> choose(ctx, kind, Treatment.NORMAL) }))
+		.then(literal("hold").then(kind { ctx, kind -> choose(ctx, kind, Treatment.HOLD) }))
+		.then(literal("drop").then(kind { ctx, kind -> choose(ctx, kind, Treatment.DROP) }))
+		.then(literal("log").then(kind { ctx, kind ->
+			kind.log = !kind.log
+			say(ctx, "${kind.commandName}: ${if (kind.log) "shown in chat" else "not shown in chat"}")
+		}))
+		.then(literal("pin").then(kind { ctx, kind ->
+			kind.pinned = !kind.pinned
+			say(ctx, "${kind.commandName}: ${if (kind.pinned) "on the panel in the inventory" else "not on the panel"}")
+		}))
+		.then(literal("release").executes { say(it, "released ${PacketDelay.release()} packets") })
+		.then(literal("discard").executes { say(it, "threw away ${PacketDelay.discard()} packets") })
+		.then(literal("reset").executes {
+			for (kind in PacketKinds.all) {
+				kind.choose(Treatment.NORMAL)
+				kind.log = false
+			}
+			say(it, "every packet is back to normal, and none is shown in chat")
+		})
 		.then(
 			literal("filters")
 				.executes { status(it) }
@@ -172,6 +192,11 @@ object WispCommand {
 					PacketDelay.outboundMs = it
 					PacketDelay.inboundMs = it
 				})
+				.then(kindArgument().then(argument("ms", IntegerArgumentType.integer(0, PacketDelay.MAX_MS)).executes { ctx ->
+					val kind = findKind(ctx) ?: return@executes 0
+					kind.delayMs = IntegerArgumentType.getInteger(ctx, "ms")
+					choose(ctx, kind, Treatment.DELAY)
+				}))
 		)
 
 	private fun delay(name: String, apply: (Int) -> Unit): Node = literal(name).then(
@@ -184,26 +209,45 @@ object WispCommand {
 		}
 	)
 
+	private fun choose(ctx: Ctx, kind: PacketKind, treatment: Treatment): Int {
+		kind.choose(treatment)
+		say(ctx, "${kind.commandName}: ${treatment.label.lowercase()}${if (treatment == Treatment.DELAY) " ${kind.delayMs} ms" else ""}")
+		return if (treatment == Treatment.NORMAL) 1 else warnIfOffHere(ctx, Features.packetControl)
+	}
+
+	/** A packet by name, such as `container_click`, or `sent.container_close` when both directions have it. */
+	private fun kind(run: (Ctx, PacketKind) -> Int) = kindArgument().executes { ctx -> findKind(ctx)?.let { run(ctx, it) } ?: 0 }
+
+	private fun kindArgument() = argument("packet", StringArgumentType.word()).suggests { _, builder ->
+		// Any part of the name will do, because nobody knows how they start.
+		PacketKinds.all.map { it.commandName }.filter { builder.remainingLowerCase in it }.forEach(builder::suggest)
+		builder.buildFuture()
+	}
+
+	private fun findKind(ctx: Ctx): PacketKind? {
+		val text = StringArgumentType.getString(ctx, "packet").lowercase()
+		return PacketKinds.find(text).also { if (it == null) fail(ctx, "no packet is called $text, or both sent.$text and received.$text are") }
+	}
+
 	/**
 	 * `<name> <text>` adds or removes a substring pattern; suggestions are the packet ids recorded so
-	 * far. Adding one switches on the [feature] it is for.
+	 * far. Adding one switches on recording.
 	 */
-	private fun pattern(name: String, list: MutableList<String>, feature: Feature = Features.packetLog): Node = literal(name).then(
+	private fun pattern(name: String, list: MutableList<String>): Node = literal(name).then(
 		argument("text", StringArgumentType.greedyString())
 			.suggests { _, builder -> SharedSuggestionProvider.suggest(PacketLog.knownIds(), builder) }
 			.executes {
 				val text = StringArgumentType.getString(it, "text").trim().lowercase()
 				val added = if (list.remove(text)) false else list.add(text)
-				if (added) feature.enabled.set(true)
+				if (added) PacketLog.enabled = true
 				say(it, "$name ${if (added) "+" else "-"} \"$text\" → ${list.ifEmpty { "none" }}")
-				warnIfOffHere(it, feature)
 			}
 	)
 
 	private fun tail(ctx: Ctx, count: Int): Int {
 		val entries = PacketLog.tail(count)
 		if (entries.isEmpty()) {
-			return fail(ctx, if (PacketLog.enabled) "nothing recorded yet" else "the packet log is off, turn it on with /wisp packets record")
+			return fail(ctx, if (PacketLog.enabled) "nothing recorded yet" else "the packet recorder is off, turn it on with /wisp packets record")
 		}
 		val newest = entries.last().nanos
 		for (entry in entries) {
@@ -220,9 +264,11 @@ object WispCommand {
 		say(ctx, "esp ${onOff(EntityEsp.enabled)}: targets ${EntityEsp.targets.joinToString { it.name.lowercase() }}, " +
 			"tracers ${onOff(EntityEsp.tracers)}, labels ${onOff(EntityEsp.labels)}, walls ${onOff(EntityEsp.throughWalls)}, range ${EntityEsp.range}")
 		say(ctx, "marks ${onOff(BlockMarks.enabled)}: ${BlockMarks.count}, frames hooked: ${WorldRender.frames}, entities drawn last frame: ${EntityEsp.lastDrawn}")
-		say(ctx, "packet log ${onOff(PacketLog.enabled)}: file ${onOff(PacketLog.toFile)}, chat ${onOff(PacketLog.toChat)}, " +
-			"include ${PacketFilter.include.ifEmpty { "all" }}, exclude ${PacketFilter.exclude.ifEmpty { "none" }}")
-		say(ctx, "packet control ${onOff(PacketTap.control)}: drop ${PacketFilter.drop.ifEmpty { "none" }}, delay out ${PacketDelay.outboundMs} ms (${PacketDelay.heldOutbound} held), in ${PacketDelay.inboundMs} ms (${PacketDelay.heldInbound} held)")
+		say(ctx, "packet recorder ${onOff(PacketLog.enabled)}: include ${PacketFilter.include.ifEmpty { "all" }}, exclude ${PacketFilter.exclude.ifEmpty { "none" }}, " +
+			"in chat ${names { it.log }}")
+		say(ctx, "packet control ${onOff(PacketTap.control)}: drop ${names { it.treatment == Treatment.DROP }}, hold ${names { it.treatment == Treatment.HOLD }}, " +
+			"delay ${names { it.treatment == Treatment.DELAY }}")
+		say(ctx, "everything sent ${PacketDelay.outboundMs} ms later (${PacketDelay.heldOutbound} waiting), received ${PacketDelay.inboundMs} ms (${PacketDelay.heldInbound} waiting), ${PacketDelay.onHold} on hold")
 		return 1
 	}
 
@@ -250,6 +296,8 @@ object WispCommand {
 		}
 		return 1
 	}
+
+	private fun names(which: (PacketKind) -> Boolean): String = PacketKinds.all.filter(which).joinToString { it.commandName }.ifEmpty { "none" }
 
 	private fun onOff(value: Boolean) = if (value) "on" else "off"
 

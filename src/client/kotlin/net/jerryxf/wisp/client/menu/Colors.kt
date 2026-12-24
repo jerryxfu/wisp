@@ -14,6 +14,9 @@ internal object Colors {
 	const val RED_DARK = 0xFF8D4443.toInt()
 	const val RED_VIVID = 0xFFE15957.toInt()
 	const val GREEN_VIVID = 0xFF4EB068.toInt()
+	const val PURPLE_VIVID = 0xFF886ACF.toInt()
+	const val PINK_VIVID = 0xFFD863A0.toInt()
+	const val TEAL_VIVID = 0xFF21ADAD.toInt()
 
 	const val TEXT = 0xFFFCFCFC.toInt()
 	const val TEXT_MUTED = 0xC0D1D1D1.toInt()

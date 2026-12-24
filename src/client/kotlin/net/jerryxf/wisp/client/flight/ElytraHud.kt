@@ -23,6 +23,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.Direction
 import net.minecraft.util.Mth
+import net.minecraft.world.entity.HumanoidArm
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.HitResult
@@ -43,18 +44,19 @@ import kotlin.math.sin
  * It only shows. Nothing here moves the camera or sends anything.
  */
 object ElytraHud {
-	enum class Mode(val label: String) {
+	/** The colors are ones that mean nothing else here: green is on target, yellow and orange are a turn, red is trouble. */
+	enum class Mode(val label: String, val color: Int) {
 		/** Up and down, to gain height. See [ElytraGuide]. */
-		HEIGHT("Height"),
+		HEIGHT("Height", Colors.PURPLE_VIVID),
 
 		/** Up and down as well, but to go fast without losing height. */
-		SPEED("Speed"),
+		SPEED("Speed", Colors.PINK_VIVID),
 
 		/** One flat range, to go far without doing much. */
-		GLIDE("Glide"),
+		GLIDE("Glide", Colors.TEAL_VIVID),
 
 		/** No ribbon and no advice, only the numbers. */
-		OFF("Off"),
+		OFF("Off", Colors.GRAY_LIGHT),
 	}
 
 	var enabled = true
@@ -63,6 +65,9 @@ object ElytraHud {
 	/** Whether sneaking in the air goes to the next [mode]. Sneaking does nothing else while gliding. */
 	var sneakSwitches = true
 	var numbers = true
+
+	/** Whether to warn when the elytra is almost worn out. */
+	var wearSign = true
 
 	private val guide = ElytraGuide()
 
@@ -78,9 +83,6 @@ object ElytraHud {
 	/** What the elytra has left, or null when it cannot wear out. */
 	var time: ElytraTime? = null
 		private set
-
-	/** Ticks left to show the name of the mode brighter, after switching. */
-	private var nameTicks = 0
 
 	/** The range as drawn. It slides to where it should be, so that the eye can follow. */
 	private var from = 0f
@@ -126,16 +128,19 @@ object ElytraHud {
 	val numbersPart = HudPart(
 		"elytra_numbers", "Elytra numbers", isOn = { enabled },
 		size = { 48 to 5 * LINE + 7 },
-		home = { screenWidth, screenHeight, width, height -> screenWidth / 2 - beside(screenHeight) - width to screenHeight / 2 - height / 2 },
+		// Beside the hotbar, just right of the chat, and above the offhand slot while that is there.
+		home = { screenWidth, screenHeight, width, height ->
+			screenWidth / 2 - HOTBAR_SIDE - 9 - width to screenHeight - 4 - height - if (hasOffhandSlot()) OFFHAND_SLOT else 0
+		},
 		sample = { graphics, part ->
-			drawNumbers(graphics, Minecraft.getInstance().font, part, Mode.HEIGHT.label, 0.7, Numbers(30.0, 98, 159, 126, Tops.Trend.HIGHER, ElytraTime(378, exact = true)), 0f)
+			drawNumbers(graphics, Minecraft.getInstance().font, part, Mode.HEIGHT.label, Mode.HEIGHT.color, Numbers(30.0, 98, 159, 126, Tops.Trend.HIGHER, ElytraTime(378, exact = true)), 0f)
 		},
 	)
 
 	val anglePart = HudPart(
 		"elytra_angle", "Elytra angle", isOn = { enabled },
 		size = { screenHeight -> POINTER + BAND + 6 + Minecraft.getInstance().font.width("-90.00°") to 2 * radius(screenHeight) },
-		home = { screenWidth, screenHeight, _, height -> screenWidth / 2 + beside(screenHeight) to screenHeight / 2 - height / 2 },
+		home = { screenWidth, screenHeight, _, height -> screenWidth / 2 + (screenHeight * ANGLE_PART).roundToInt() to screenHeight / 2 - height / 2 },
 		sample = { graphics, part ->
 			val font = Minecraft.getInstance().font
 			drawPitch(graphics, font, part, 40f)
@@ -150,6 +155,14 @@ object ElytraHud {
 			screenWidth / 2 - width / 2 to min(screenHeight / 2 + (screenHeight * BELOW_PART).roundToInt(), screenHeight - HOTBAR - height)
 		},
 		sample = { graphics, part -> plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), inside = true, turn = 0.4f) },
+	)
+
+	val wearPart = HudPart(
+		"elytra_wear", "Elytra durability", isOn = { enabled && wearSign },
+		size = { Minecraft.getInstance().font.width("ELYTRA LOW ~0:59") + 11 to 15 },
+		// Under where the server's signs are.
+		home = { screenWidth, _, width, _ -> screenWidth / 2 - width / 2 to 56 },
+		sample = { graphics, part -> drawWear(graphics, Minecraft.getInstance().font, part, ElytraTime(45, exact = true)) },
 	)
 
 	fun register() {
@@ -168,14 +181,12 @@ object ElytraHud {
 		if (!gliding || player == null || minecraft.isPaused) return
 
 		val sneak = minecraft.options.keyShift.isDown
-		if (nameTicks > 0) nameTicks--
 		if (starting) {
 			guide.start()
 			tops.start(player.y)
 		} else if (sneakSwitches && sneak != sneaking && (sneak || minecraft.options.toggleCrouch().get())) {
 			// With sneaking set to toggle, every press changes the key's state and none is a release.
 			mode = Mode.entries[(mode.ordinal + 1) % Mode.entries.size]
-			nameTicks = NAME_TICKS
 		}
 		sneaking = sneak
 
@@ -223,10 +234,8 @@ object ElytraHud {
 		val screenHeight = graphics.guiHeight()
 		val pitch = player.getViewXRot(partialTick)
 
-		// Brighter for a moment after switching.
-		val bright = ((nameTicks - partialTick) / 10.0).coerceIn(0.0, 1.0)
 		val values = Numbers(speed, Mth.floor(player.y), height, Mth.floor(tops.height), tops.trend, time)
-		drawNumbers(graphics, font, numbersPart.place(screenWidth, screenHeight), modeName, 0.7 + 0.3 * bright, values, nextTurn ?: 0f)
+		drawNumbers(graphics, font, numbersPart.place(screenWidth, screenHeight), modeName, mode.color, values, nextTurn ?: 0f)
 
 		val angles = anglePart.place(screenWidth, screenHeight)
 		drawPitch(graphics, font, angles, pitch)
@@ -246,14 +255,21 @@ object ElytraHud {
 			val fits = below + 15 <= screenHeight - HOTBAR
 			sign(graphics, font, it.text, middle(plate), if (fits) below else plate.top() - 4 - 15, Colors.RED_DARK, Colors.RED)
 		}
+		time?.takeIf { wearSign && it.seconds < LOW_TIME }?.let { drawWear(graphics, font, wearPart.place(screenWidth, screenHeight), it) }
 		PathMarker.draw(graphics, partialTick)
+	}
+
+	/** Says that the elytra is almost worn out, and how long it still lasts. */
+	private fun drawWear(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, time: ElytraTime) {
+		val urgent = time.seconds < URGENT_TIME
+		sign(graphics, font, "ELYTRA LOW $time", middle(part), part.top(), if (urgent) Colors.RED_DARK else Colors.ORANGE_DARK, if (urgent) Colors.RED else Colors.ORANGE)
 	}
 
 	/** What the numbers beside the crosshair say. */
 	private class Numbers(val speed: Double, val y: Int, val height: Int?, val top: Int, val trend: Tops.Trend, val time: ElytraTime?)
 
 	/** The mode and the numbers under each other. [turn] is how close the next turn is. */
-	private fun drawNumbers(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, mode: String, visible: Double, values: Numbers, turn: Float) {
+	private fun drawNumbers(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, mode: String, modeColor: Int, values: Numbers, turn: Float) {
 		var y = part.top()
 
 		/** The next line, with [room] before the text for a symbol. Returns where that starts. */
@@ -263,7 +279,7 @@ object ElytraHud {
 			y += LINE
 			return left
 		}
-		line(mode, faded(Colors.TEXT, visible))
+		line(mode, modeColor)
 		if (!numbers) return
 		line("${values.speed.roundToInt()} m/s", turnColor(turn))
 		line("Y ${values.y}")
@@ -292,10 +308,12 @@ object ElytraHud {
 
 	private fun middle(part: ScreenRectangle): Int = part.left() + part.width() / 2
 
-	// A small GUI scale or a large window has room to spare, and the middle is where the player looks.
-	private fun beside(screenHeight: Int): Int = max(SIDE, (screenHeight * SIDE_PART).roundToInt())
+	// A small GUI scale or a large window has room to spare.
+	private fun radius(screenHeight: Int): Int = max(WHEEL_RADIUS, (screenHeight * WHEEL_PART).roundToInt())
 
-	private fun radius(screenHeight: Int): Int = WHEEL_RADIUS * beside(screenHeight) / SIDE
+	/** Whether the game shows the slot of the other hand on the left of the hotbar. */
+	private fun hasOffhandSlot(): Boolean =
+		Minecraft.getInstance().player?.let { !it.offhandItem.isEmpty && it.mainArm == HumanoidArm.RIGHT } == true
 
 	/** One and a half times as large, or the nearest size at which the letters stay sharp. */
 	private fun plateSize(): Float = Minecraft.getInstance().window.guiScale.let { (it * 1.5).roundToInt().toFloat() / it }
@@ -317,8 +335,8 @@ object ElytraHud {
 	}
 
 	private fun timeColor(seconds: Int): Int = when {
-		seconds < 30 -> Colors.RED_VIVID
-		seconds < 60 -> Colors.ORANGE_VIVID
+		seconds < URGENT_TIME -> Colors.RED_VIVID
+		seconds < LOW_TIME -> Colors.ORANGE_VIVID
 		seconds < 120 -> Colors.YELLOW_VIVID
 		else -> Colors.TEXT
 	}
@@ -420,7 +438,10 @@ object ElytraHud {
 	}
 
 	private const val TICKS_PER_SECOND = 20
-	private const val NAME_TICKS = 40
+
+	/** Seconds the elytra still lasts when it is time to land, and when it is almost too late. */
+	private const val LOW_TIME = 60
+	private const val URGENT_TIME = 30
 
 	/** Degrees per tick. */
 	private const val SLIDE = 12f
@@ -439,15 +460,19 @@ object ElytraHud {
 	private const val LOOK_AHEAD = 160
 	private const val STEP = 8
 
-	/** From the crosshair to what is beside it: this part of the height of the screen, but never closer than [SIDE]. */
-	private const val SIDE_PART = 0.12
-	private const val SIDE = 44
-
-	/** The size of the ribbon when things are [SIDE] away. It grows along. */
+	/** Half the size of the ribbon: this part of the height of the screen, but never smaller than [WHEEL_RADIUS]. */
+	private const val WHEEL_PART = 0.13
 	private const val WHEEL_RADIUS = 48
 
-	/** From the middle of the screen down to the instruction, as a part of its height. */
-	private const val BELOW_PART = 0.2
+	/** From the middle of the screen to the end of the hotbar, and the height of the offhand slot beside it. */
+	private const val HOTBAR_SIDE = 91
+	private const val OFFHAND_SLOT = 23
+
+	/** From the middle of the screen to the ribbon, as a part of its height. */
+	private const val ANGLE_PART = 0.223
+
+	/** From the middle of the screen down to the instruction, as a part of its height. That is where the ribbon beside it ends. */
+	private const val BELOW_PART = 0.16
 
 	/** From the bottom of the screen up to the name of the held item, with everything under it. */
 	const val HOTBAR = 60

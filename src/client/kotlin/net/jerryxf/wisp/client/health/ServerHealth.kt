@@ -75,7 +75,8 @@ object ServerHealth {
 	val linePart = HudPart(
 		"server_line", "TPS and ping", isOn = { enabled && line },
 		size = { Minecraft.getInstance().font.let { it.width("20.0 TPS") + GAP + it.width("999 ms") } to 8 },
-		home = { _, _, _, _ -> 4 to 4 },
+		// The corner itself is for the coordinates, which other mods show there.
+		home = { _, _, _, _ -> 159 to 4 },
 		sample = { graphics, part -> drawLine(graphics, Minecraft.getInstance().font, part, "20.0 TPS", Colors.TEXT, "34 ms", Colors.TEXT) },
 	)
 
@@ -147,7 +148,7 @@ object ServerHealth {
 
 	private fun draw(graphics: GuiGraphicsExtractor, minecraft: Minecraft) {
 		val font = minecraft.font
-		// The debug screen has the corner where the line is at first.
+		// The debug screen covers where the line is at first.
 		if (line && !minecraft.debugOverlay.showDebugScreen()) drawLine(graphics, font)
 		if (!signs || paused) return
 		val part = signPart.place(graphics.guiWidth(), graphics.guiHeight())

@@ -36,7 +36,7 @@ internal val AbstractWidget.isLit: Boolean
  * Text in the middle of a button, without the usual shadow. The width of a text includes an empty
  * column after its last letter, which has to be left out or the text sits too far to the left.
  */
-private fun AbstractWidget.drawLabel(graphics: GuiGraphicsExtractor, color: Int) {
+internal fun AbstractWidget.drawLabel(graphics: GuiGraphicsExtractor, color: Int) {
 	val font = Minecraft.getInstance().font
 	graphics.text(font, message, x + (width - font.width(message) + 1) / 2, y + (height - 7) / 2, color, false)
 }
@@ -151,8 +151,8 @@ internal class Swatch(private val color: () -> Int) : AbstractWidget(0, 0, CONTR
 	override fun updateWidgetNarration(output: NarrationElementOutput) {}
 }
 
-internal class OptionSlider(private val option: Option.Slider) :
-	AbstractSliderButton(0, 0, CONTROL_WIDTH, CONTROL_HEIGHT, Component.empty(), fraction(option)) {
+internal class OptionSlider(private val option: Option.Slider, width: Int = CONTROL_WIDTH) :
+	AbstractSliderButton(0, 0, width, CONTROL_HEIGHT, Component.empty(), fraction(option)) {
 
 	/** The option's value when the handle was last put in its place. */
 	private var shown = option.get()

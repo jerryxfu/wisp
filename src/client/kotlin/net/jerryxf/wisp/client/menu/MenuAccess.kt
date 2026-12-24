@@ -15,8 +15,10 @@ import net.minecraft.network.chat.Component
 
 /** The ways into [WispScreen]: a key, `/wisp menu` and a button on the pause screen. Mod Menu is in [ModMenuEntry]. */
 object MenuAccess {
+	val category: KeyMapping.Category = KeyMapping.Category.register(Wisp.id("main"))
+
 	// Right Shift, the usual key for this, already opens Lunar's own menu.
-	val key = KeyMapping("key.wisp.menu", InputConstants.KEY_J, KeyMapping.Category.register(Wisp.id("main")))
+	val key = KeyMapping("key.wisp.menu", InputConstants.KEY_J, category)
 
 	private var requested: ((Screen?) -> Screen)? = null
 

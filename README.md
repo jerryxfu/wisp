@@ -1,7 +1,7 @@
 # Wisp
 
 Personal client-side Fabric mod for Minecraft 26.3, written in Kotlin with the mixins in Java.
-It guides elytra flight, shows how the server is doing, draws in the world, records packets, and can drop or delay them.
+It guides elytra flight, shows how the server is doing, draws in the world, shows packets, and can delay, hold or drop them.
 
 ## Menu
 
@@ -22,7 +22,7 @@ The master switch in the banner counts for the whole mod. A feature's own switch
 
 ## Server list
 
-Entity boxes and packet drop and delay break the rules of most public servers. On Auto they only run
+Entity boxes and packet control break the rules of most public servers. On Auto they only run
 in singleplayer and on servers on your list, whatever their own switches say. Everywhere else the
 menu marks them "Off here".
 
@@ -41,15 +41,50 @@ want it. Only what is switched on is there.
 - The arrow keys move the last one you clicked by one pixel, with Shift by ten.
 - Right-click puts a part back, `Reset all` puts everything back.
 
+In Lunar Client, `HUD Caching` draws everything on the screen only 20 times per second.
+
 Places are saved as a share of the screen, so they fit in another window and at another GUI scale. Text lines up with
 whatever is closest, the edge of the screen or the crosshair. The flight path marker has no fixed place, so it is not there.
+
+## Packets
+
+A packet is one message between the game and the server. The Packets page has every kind there is while playing: 68 that you send
+and 142 that you receive, in groups that unfold. Each has a line on what it does, its name in the game, how often it was seen
+since the game started, and in orange what goes wrong without it.
+
+| Choice | What happens to the packet |
+|---|---|
+| `Normal` | It goes through |
+| `Delay` | It waits for the time on the slider, or the one you type next to it, up to 10000 ms |
+| `Hold` | It waits until you release it |
+| `Drop` | It never arrives |
+
+Anything but `Normal` turns on Packet control, and only works in singleplayer and on servers on your list.
+`Log` shows the packet in chat every time, with what is in it when you point at it. That works everywhere. It shows five per tick
+at most, because the game writes its chat to its log file.
+
+`Pin` puts a packet on the panel, which is next to your inventory and every other menu with slots while Packet control is on.
+`container_click` and `container_close` are on it from the start. Drag the panel by its top, or fold it. `→` is a packet
+you send, `←` one you receive.
+
+- `Release`, or the `K` key (change it under Controls), sends everything on hold at once and in order. The server handles
+  packets that arrive together in the same tick.
+- `Throw away` forgets everything on hold. The server never hears of it, so what you see in a menu can be wrong until it corrects you.
+- Choosing `Normal` or `Delay` also releases what was on hold for that packet, and `Drop` throws it away.
+- Some packets never overtake each other: those of menus, of moving, and of chat. So closing a chest waits behind the clicks
+  on hold, or the server would ignore those. If you open another menu before you
+  release, that close also closes the new one on the server.
+- `Hold` goes back to `Normal` when you leave the world and is never saved. The rest is.
+- Everything on hold is released when Packet control goes off or may not run anymore.
+- The server kicks you when `keep_alive` is on hold for about 15 seconds.
 
 ## Elytra guide
 
 While gliding, your speed, `Y`, height above the ground (`▲`) and the top of your latest climb (`▲`
-with a line on top) are left of the crosshair. The top is green when it beats the one before, red when
+with a line on top) are left of the hotbar. The top is green when it beats the one before, red when
 it does not. Below that is how long your elytra lasts, yellow under two minutes, orange under one
 and red under 30 seconds. With Unbreaking it is an average, marked with `~`.
+Under one minute a sign, `ELYTRA LOW`, says so at the top too, and it turns red under 30 seconds.
 
 On the right of the crosshair is the angle you look at, beside a ribbon that fades out at the ends. The band on it is where to look, with its middle angle as a number: blue while
 you are outside it, green inside. An orange arrow shows the way when it is too far to be on the ribbon.
@@ -59,12 +94,12 @@ is mostly above where you look. It is your direction at this moment, not the cur
 more so towards the edges of the screen, and when that spot is not on the screen, an arrow at the edge points to it.
 It has its own switch and also shows in the Off mode.
 
-The larger the window and the smaller the GUI scale, the farther everything is from the crosshair, until you move it.
+The numbers move up while the offhand slot is there.
 
-The instruction is well below the crosshair, out of the view. The bar under it fills up until the next turn. Closer to it the bar and your speed turn
+The instruction is below the crosshair, where the ribbon ends. The bar under it fills up until the next turn. Closer to it the bar and your speed turn
 yellow, then orange, and a white outline or arrow shows where the band goes next.
 
-The mode is shown above the numbers. Sneak in the air to go to the next one:
+The mode is shown above the numbers, each in its own color. Sneak in the air to go to the next one:
 
 | Mode | What it does |
 |---|---|
@@ -114,7 +149,7 @@ is on again. It does not go on with what it was doing then. Its settings can sti
 
 ## Server health
 
-In the top left corner, until you move it: how fast the server runs, in ticks per second (20 is full speed, averaged over 5 seconds), and
+At the top left, until you move it: how fast the server runs, in ticks per second (20 is full speed, averaged over 5 seconds), and
 your ping. The line hides behind F3. When something is wrong, a sign at the top counts the seconds:
 
 | Sign | Meaning |
@@ -144,33 +179,37 @@ same settings as the menu. A flag without a value toggles it.
 | `/wisp esp target players\|hostile\|passive\|items` | Toggle a category |
 | `/wisp esp range <blocks>` | Maximum distance |
 | `/wisp mark` | Mark or unmark the block you are looking at; `/wisp mark clear` removes all |
-| `/wisp packets record [true\|false]` | Record packets. Off by default; `log`, `chat`, `include` and `exclude` turn it on |
+| `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
+| `/wisp packets delay <packet> <ms>` | Delay a packet (0 to 10000) |
+| `/wisp packets delay out\|in\|both <ms>` | Delay everything that is sent or received |
+| `/wisp packets release` | Send everything on hold; `discard` throws it away |
+| `/wisp packets log <packet>` | Show a packet in chat, or stop that |
+| `/wisp packets pin <packet>` | Put a packet on the panel in the inventory, or take it off |
+| `/wisp packets reset` | Every packet back to normal, and none in chat |
+| `/wisp packets control [true\|false]` | Switch for delay, hold and drop; choosing one of them turns it on |
+| `/wisp packets record [true\|false]` | Remember the latest 1024 packets. Off by default; `include` and `exclude` turn it on |
 | `/wisp packets tail [count]` | Most recent packets |
-| `/wisp packets show <seq>` | Fields of one packet, by the `#` number from `tail` |
+| `/wisp packets show <seq>` | Fields of one packet, by the `#` number from `tail` or chat |
 | `/wisp packets stats` | Packet counts by type; `stats reset` clears counts and the buffer |
-| `/wisp packets log [true\|false]` | Write every recorded packet with its fields to `logs/latest.log` |
-| `/wisp packets chat [true\|false]` | Echo recorded packets to chat (set an `include` first) |
-| `/wisp packets include\|exclude <text>` | Add or remove a substring filter on what gets recorded |
-| `/wisp packets control [true\|false]` | Switch for drop and delay; setting either one turns it on |
-| `/wisp packets drop <text>` | Add or remove a pattern; matching packets are discarded |
-| `/wisp packets filters clear` | Remove all include, exclude and drop patterns |
-| `/wisp packets delay out\|in\|both <ms>` | Hold packets back for that long (0 to 10000) |
+| `/wisp packets include\|exclude <text>` | Add or remove a substring filter on what gets remembered |
+| `/wisp packets filters clear` | Remove all include and exclude filters |
 
-Packet ids look like `clientbound/minecraft:set_entity_motion`; patterns match any part of the id.
-Drop and delay only apply while in a world, not during login or configuration.
+A packet is a name such as `container_click`. When both directions have it, it is `sent.container_close` or
+`received.container_close`. `include` and `exclude` match any part of an id such as `clientbound/minecraft:set_entity_motion`.
+Nothing is delayed, held or dropped during login or configuration.
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
-| `src/client/kotlin/.../net` | `PacketTap` (decides pass, drop or delay), `PacketLog`, `PacketFilter`, `PacketDelay`, `PacketDescriber` |
+| `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown) |
 | `src/client/kotlin/.../hud` | `HudPart` (a part of the display and its place), `HudLayout` (all of them), `LayoutScreen` (moves them), `GuardedElement` (switches a part off when drawing it fails, instead of closing the game), `Shapes` |
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the server list), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
-| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, and `MenuAccess`, the ways to open it |
+| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, and `PacketPanel`, the panel in the inventory |
 | `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
@@ -179,6 +218,8 @@ To add something to the display, draw it through a `GuardedElement`, and give it
 To add a feature, give it an entry in `Features`: that is its row in the menu and its place in the
 settings file. Its code must check `MasterSwitch.allowsSafe`, or `allowsRestricted` with
 `needsPermission = true`.
+
+After an update of the game, `PacketsGameTest` names the packets that are new or gone. Give new ones a line in `PacketNames`.
 
 ## Development
 
@@ -190,8 +231,8 @@ Needs JDK 25. Open the folder in IntelliJ and let it import the Gradle project; 
 | `./gradlew build` | Build the jar into `build/libs/` |
 | `./gradlew runClient` | Start the dev client |
 | `./gradlew runClient -Paudit` | Start, apply every mixin of every mod, quit. Fails if an injection no longer matches |
-| `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, the packet tap, the menu, the server list and the elytra guide, save screenshots in `build/run/clientGameTest/screenshots/` |
-| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health` or `layout` for another one |
+| `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, packets, the menu, the server list and the elytra guide, save screenshots in `build/run/clientGameTest/screenshots/` |
+| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health`, `layout` or `packets` for another one |
 | `./gradlew runClientGameTest -Pbaritone=none` | Without Baritone, or with another build of it: `-Pbaritone=<path of the jar>` |
 | `./gradlew genSources` | Decompile Minecraft so IntelliJ can show and search its source |
 

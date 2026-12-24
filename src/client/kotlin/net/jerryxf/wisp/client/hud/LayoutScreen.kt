@@ -125,11 +125,12 @@ class LayoutScreen(private val parent: Screen?) : Screen(Component.literal("Wisp
 		}
 		(pointed ?: chosen)?.let { extractName(graphics, it) }
 
-		val help = if (parts.isEmpty()) "Nothing to move: the elytra guide and server health are switched off." else "Drag to move, right-click to put back. Shift: no sticking."
+		val help = if (parts.isEmpty()) "Nothing to move: the elytra guide and server health are switched off." else "Drag to move, right-click to put back."
 		// On something dark, or the hearts would show through.
 		val half = font.width(help) / 2 + 6
-		graphics.fill(width / 2 - half, height - 41, width / 2 + half, height - 27, Colors.CONTROL)
-		graphics.centeredText(font, help, width / 2, height - 38, Colors.TEXT)
+		graphics.fill(width / 2 - half, height - 52, width / 2 + half, height - 27, Colors.CONTROL)
+		graphics.centeredText(font, help, width / 2, height - 49, Colors.TEXT)
+		if (parts.isNotEmpty()) graphics.centeredText(font, "Hold Shift to move freely.", width / 2, height - 38, Colors.TEXT)
 		super.extractRenderState(graphics, mouseX, mouseY, a)
 	}
 

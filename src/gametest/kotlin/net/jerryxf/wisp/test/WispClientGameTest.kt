@@ -12,8 +12,10 @@ import net.jerryxf.wisp.client.net.PacketAction
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketDescriber
 import net.jerryxf.wisp.client.net.PacketFilter
+import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
+import net.jerryxf.wisp.client.net.Treatment
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
@@ -130,7 +132,7 @@ class WispClientGameTest : FabricClientGameTest {
 			// --- drop: a dropped packet type is logged as dropped and never reaches the client --
 			context.onClient {
 				PacketLog.reset()
-				PacketFilter.drop += "clientbound/minecraft:set_time"
+				PacketKinds.find("received.set_time")!!.choose(Treatment.DROP)
 			}
 			world.server.runCommand("time set 1000")
 			context.waitTicks(30)
@@ -138,7 +140,7 @@ class WispClientGameTest : FabricClientGameTest {
 			check(timeEntries.isNotEmpty() && timeEntries.all { it.action == PacketAction.DROPPED }) { "set_time was not dropped: ${timeEntries.map { it.summary() }}" }
 
 			context.onClient {
-				PacketFilter.clear()
+				PacketKinds.find("received.set_time")!!.choose(Treatment.NORMAL)
 				EntityEsp.enabled = false
 				BlockMarks.clear()
 			}
@@ -154,20 +156,23 @@ class WispClientGameTest : FabricClientGameTest {
 		context.waitForScreen(WispScreen::class.java)
 		context.click("Entity boxes")
 		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
-		context.click("Expand", index = 3)
 		context.liveScreenshot("wisp-menu-singleplayer")
+		context.input.setCursorPos(427.0, 400.0) // over the list
+		context.input.scroll(-20.0)
+		context.waitTicks(2)
+		context.click("Expand", index = 5)
 
 		// Text is applied on Enter, not while typing.
 		context.input.setCursorPos(427.0, 400.0) // over the list
 		context.input.scroll(-20.0)
 		context.waitTicks(2)
-		context.click("Drop these packets")
+		context.click("Only record these")
 		context.input.typeChars("Set_Time, sound")
 		context.waitTick()
-		check(PacketFilter.drop.isEmpty()) { "a half-typed name was applied: ${PacketFilter.drop}" }
+		check(PacketFilter.include.isEmpty()) { "a half-typed name was applied: ${PacketFilter.include}" }
 		context.input.pressKey(InputConstants.KEY_RETURN)
 		context.waitTick()
-		check(PacketFilter.drop == listOf("set_time", "sound")) { "typed names were not applied: ${PacketFilter.drop}" }
+		check(PacketFilter.include == listOf("set_time", "sound")) { "typed names were not applied: ${PacketFilter.include}" }
 
 		// Every word has to match, and what matches in a folded feature unfolds it.
 		context.click("Collapse all")
@@ -203,7 +208,7 @@ class WispClientGameTest : FabricClientGameTest {
 			EntityEsp.targets.clear()
 			SettingsFile.load()
 		}
-		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == 4 && PacketFilter.drop.size == 2) { "settings did not load back" }
+		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == 4 && PacketFilter.include.size == 2) { "settings did not load back" }
 
 		// A damaged file is kept aside and changes nothing.
 		context.onClient {
@@ -215,7 +220,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.onClient { PacketFilter.clear() }
 		context.setScreen { PauseScreen(true) }
 		context.waitTick()
-		check(PacketFilter.drop.isEmpty()) { "closing the menu brought back old text: ${PacketFilter.drop}" }
+		check(PacketFilter.include.isEmpty()) { "closing the menu brought back old text: ${PacketFilter.include}" }
 		context.liveScreenshot("wisp-pause")
 		context.click("Wisp")
 		context.waitForScreen(WispScreen::class.java)
@@ -239,7 +244,7 @@ class WispClientGameTest : FabricClientGameTest {
 				server.runCommand("execute as @p at @s run summon minecraft:cow ^2 ^ ^6 {NoAI:1b}")
 				context.onClient {
 					EntityEsp.enabled = true
-					PacketFilter.drop += "clientbound/minecraft:set_time"
+					PacketKinds.find("received.set_time")!!.choose(Treatment.DROP)
 				}
 
 				val address = context.fromClient { ServerAccess.address }

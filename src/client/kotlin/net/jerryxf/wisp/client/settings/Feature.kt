@@ -6,6 +6,7 @@ import com.google.gson.JsonPrimitive
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.PathMarker
 import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.menu.PacketPanel
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketFilter
 import net.jerryxf.wisp.client.net.PacketLog
@@ -133,6 +134,7 @@ object Features {
 			),
 			Option.Switch("sneak_switches", "Sneak in the air switches it", ElytraHud::sneakSwitches),
 			Option.Switch("numbers", "Speed, heights and time left", ElytraHud::numbers),
+			Option.Switch("wear_sign", "Alert when the elytra is almost worn out", ElytraHud::wearSign),
 			Option.Switch("path_marker", "Flight path marker", PathMarker::enabled),
 		),
 	)
@@ -162,12 +164,12 @@ object Features {
 	)
 
 	val packetControl = Feature(
-		"packet_control", "Packet drop and delay", "Discards packets, or holds them back to simulate lag.",
+		"packet_control", "Packet control", "Delays, holds or drops the packets you choose on the Packets page.",
 		needsPermission = true, PacketTap::control,
 		listOf(
-			Option.Slider("delay_out_ms", "Delay sent packets", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
-			Option.Slider("delay_in_ms", "Delay received packets", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
-			Option.Words("drop", "Drop these packets", PacketFilter.drop),
+			Option.Switch("panel", "Panel in the inventory", PacketPanel::enabled),
+			Option.Slider("delay_out_ms", "Delay everything sent", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
+			Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
 		),
 	)
 
@@ -178,11 +180,9 @@ object Features {
 	)
 
 	val packetLog = Feature(
-		"packet_log", "Packet log", "Records packets for /wisp packets. Changes nothing.",
+		"packet_log", "Packet recorder", "Remembers the latest packets for /wisp packets. Changes nothing.",
 		needsPermission = false, PacketLog::enabled,
 		listOf(
-			Option.Switch("to_file", "Write to the game log", PacketLog::toFile),
-			Option.Switch("to_chat", "Show in chat", PacketLog::toChat),
 			Option.Words("include", "Only record these", PacketFilter.include),
 			Option.Words("exclude", "Never record these", PacketFilter.exclude),
 		),

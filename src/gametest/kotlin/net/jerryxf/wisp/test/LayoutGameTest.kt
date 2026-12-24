@@ -38,6 +38,13 @@ class LayoutGameTest : FabricClientGameTest {
 			context.waitForScreen(LayoutScreen::class.java)
 			context.liveScreenshot("wisp-layout")
 
+			// --- the numbers make room for the offhand slot -----------------------------------------
+			val home = context.place(ElytraHud.numbersPart)
+			world.server.runCommand("item replace entity @p weapon.offhand with minecraft:firework_rocket 16")
+			context.waitTicks(5)
+			context.liveScreenshot("wisp-layout-offhand")
+			check(context.place(ElytraHud.numbersPart).let { it.top() == home.top() - 23 && it.left() == home.left() }) { "the numbers cover the offhand slot" }
+
 			// --- to the bottom right, where it sticks to the edges and lines up with them -----------
 			val line = ServerHealth.linePart
 			context.drag(line, 798 - context.place(line).width(), 490)
@@ -62,6 +69,8 @@ class LayoutGameTest : FabricClientGameTest {
 			context.liveScreenshot("wisp-layout-moved")
 
 			// --- the same share of the screen in another window and at another GUI scale -------------
+			// Close to the crosshair, where it is the distance to that which counts.
+			context.drag(numbers, 290, 219)
 			val large = context.place(numbers)
 			context.onClient { it.options.guiScale().set(4) }
 			context.input.resizeWindow(1600, 1000)
@@ -90,7 +99,7 @@ class LayoutGameTest : FabricClientGameTest {
 			context.point(line)
 			context.input.pressMouse(InputConstants.MOUSE_BUTTON_RIGHT)
 			context.waitTick()
-			check(!line.isMoved && context.place(line).left() == 4) { "a right-click should put it back" }
+			check(!line.isMoved && context.place(line).left() == 159) { "a right-click should put it back" }
 			context.click("Reset all")
 			check(HudLayout.parts.none { it.isMoved }) { "something is still moved" }
 

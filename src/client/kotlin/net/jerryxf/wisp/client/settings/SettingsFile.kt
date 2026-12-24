@@ -8,12 +8,14 @@ import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.hud.HudLayout
+import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.net.PacketKinds
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
- * Keeps every feature's settings, the switches above them, the layout and the server list in `config/wisp.json`.
+ * Keeps every feature's settings, the switches above them, what was chosen per packet, the layout and the server list in `config/wisp.json`.
  *
  * Nothing has to announce a change: [saveIfChanged] runs once a second and compares.
  */
@@ -39,6 +41,8 @@ object SettingsFile {
 		attempt("baritone") { json.get("baritone")?.let { Baritone.enabled = it.asBoolean } }
 		attempt("servers") { ServerAccess.replaceAll(json.getAsJsonArray("servers")?.mapNotNull { ServerAccess.parse(it.asString) }.orEmpty()) }
 		(json.get("layout") as? JsonObject)?.let(HudLayout::read)
+		(json.get("packets") as? JsonObject)?.let(PacketKinds::read)
+		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
 		for (feature in Features.all) {
 			val values = features.get(feature.id) as? JsonObject ?: continue
@@ -76,6 +80,8 @@ object SettingsFile {
 				})
 			}
 		})
+		add("packets", PacketKinds.write())
+		addProperty("packet_panel_open", PacketPanel.unfolded)
 		add("layout", HudLayout.write())
 		add("servers", JsonArray().also { array -> ServerAccess.servers.forEach(array::add) })
 	}

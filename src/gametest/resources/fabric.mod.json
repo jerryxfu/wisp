@@ -25,6 +25,10 @@
 			{
 				"value": "net.jerryxf.wisp.test.LayoutGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.PacketsGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}
