@@ -50,7 +50,7 @@ internal class RowList(minecraft: Minecraft, width: Int, height: Int, x: Int, y:
 internal abstract class Row(private val indent: Int, private val controls: List<AbstractWidget>) :
 	ContainerObjectSelectionList.Entry<Row>() {
 
-	enum class Shade { PLAIN, LIGHT, DARK }
+	enum class Shade { PLAIN, LIGHT }
 
 	protected val font = Minecraft.getInstance().font
 
@@ -60,9 +60,6 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 	open val hasLine: Boolean get() = false
 
 	protected open val shade: Shade get() = Shade.PLAIN
-
-	/** The control that stays bright in a [Shade.DARK] row. */
-	protected open val bright: AbstractWidget? get() = null
 
 	/** Between two controls. */
 	protected open val gap: Int get() = 6
@@ -87,13 +84,10 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 			right -= control.width
 			control.x = right
 			control.y = controlsMiddle - control.height / 2
-			if (control !== bright) control.extractRenderState(graphics, mouseX, mouseY, a)
+			control.extractRenderState(graphics, mouseX, mouseY, a)
 			right -= gap
 		}
 		extractText(graphics, contentX + 4 + indent, right)
-
-		if (shade == Shade.DARK) graphics.fill(x, y, x + width, y + height, Colors.DIMMED)
-		bright?.extractRenderState(graphics, mouseX, mouseY, a)
 	}
 }
 
@@ -110,41 +104,55 @@ internal interface RowContext {
 	val anyUnfolded: Boolean
 }
 
-/** A row that unfolds the ones that belong to it. Its button stays bright while something else is unfolded. */
-internal abstract class HeadRow(
-	private val owner: Any, protected val context: RowContext, private val foldButton: FlatButton?, others: List<AbstractWidget>,
-) : Row(0, listOfNotNull(foldButton) + others) {
+/**
+ * A row that unfolds the ones that belong to it, with a click anywhere except on its [others]. While
+ * something else is unfolded it is dimmed, but its arrow is not.
+ */
+internal abstract class HeadRow private constructor(
+	private val owner: Any, protected val context: RowContext, private val others: List<AbstractWidget>, private val fold: FoldButton,
+) : Row(0, listOf(fold) + others) {
+
+	constructor(owner: Any, context: RowContext, others: List<AbstractWidget> = emptyList()) :
+		this(owner, context, others, FoldButton({ context.isUnfolded(owner) }) { context.fold(owner, !context.isUnfolded(owner)) })
 
 	override val hasLine get() = true
-	override val bright get() = foldButton
-	override val shade
-		get() = when {
-			context.isUnfolded(owner) -> Shade.LIGHT
-			context.anyUnfolded -> Shade.DARK
-			else -> Shade.PLAIN
+
+	/** Where the name is, for the arrow to be next to it. Null for halfway. */
+	protected open val nameMiddle: Int? get() = null
+
+	fun updateFoldButton() = fold.update()
+
+	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+		val isUnfolded = context.isUnfolded(owner)
+		if (isUnfolded) graphics.fill(x, y, x + width, y + height, Colors.UNFOLDED)
+		var right = contentRight - 4
+		for (control in others.asReversed()) {
+			right -= control.width
+			control.setPosition(right, controlsMiddle - control.height / 2)
+			control.extractRenderState(graphics, mouseX, mouseY, a)
+			right -= gap
 		}
-
-	fun updateFoldButton() {
-		foldButton?.message = Component.literal(if (context.isUnfolded(owner)) "Collapse" else "Expand")
-	}
-
-	protected companion object {
-		fun foldButton(owner: Any, context: RowContext) = FlatButton("", 54) { context.fold(owner, !context.isUnfolded(owner)) }
+		extractText(graphics, x + FoldButton.TEXT_LEFT, right)
+		if (!isUnfolded && context.anyUnfolded) graphics.fill(x, y, x + width, y + height, Colors.DIMMED)
+		fold.setRectangle((if (others.isEmpty()) x + width else right) - x, height, x, y)
+		fold.arrowMiddle = nameMiddle
+		fold.extractRenderState(graphics, mouseX, mouseY, a)
 	}
 }
 
-/** A feature: name, how many of its options are on, description, a button that unfolds the options, and its switch. */
-internal class FeatureRow(private val feature: Feature, width: Int, context: RowContext) : HeadRow(
-	feature, context, if (feature.options.isEmpty()) null else foldButton(feature, context),
-	listOf(SwitchButton(feature.enabled, feature::allowed)),
-) {
-	// The controls take about 100 pixels and "Off here" 50 more.
-	private val description = font.splitter.splitLines(feature.description, width - 170, Style.EMPTY).map { it.string }
+/** A feature: name, how many of its options are on, description, and its switch. It unfolds its options. */
+internal class FeatureRow(private val feature: Feature, width: Int, context: RowContext) :
+	HeadRow(feature, context, listOf(SwitchButton(feature.enabled, feature::allowed))) {
+
+	// The arrow and the switch take about 60 pixels and "Off here" 50 more.
+	private val description = font.splitter.splitLines(feature.description, width - 115, Style.EMPTY).map { it.string }
 
 	override val wantedHeight = 20 + description.size * 10
+	override val nameMiddle get() = nameTop - y + 3
+	private val nameTop get() = contentYMiddle - (10 + description.size * 10) / 2
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
-		val top = contentYMiddle - (10 + description.size * 10) / 2
+		val top = nameTop
 		context.words.draw(graphics, font, feature.name, left, top, Colors.TEXT)
 		val options = feature.options.mapNotNull { it.isOn }
 		if (options.isNotEmpty()) {
@@ -162,7 +170,7 @@ internal class FeatureRow(private val feature: Feature, width: Int, context: Row
 
 /** A group of Baritone's settings: name, how many there are, and how many are not at their default. */
 internal class GroupRow(private val group: SettingGroup, context: RowContext) :
-	HeadRow(group, context, foldButton(group, context), emptyList()) {
+	HeadRow(group, context) {
 
 	override val wantedHeight = 25
 

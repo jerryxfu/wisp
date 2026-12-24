@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.jerryxf.wisp.client.menu.MenuAccess
+import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketDescriber
 import net.jerryxf.wisp.client.net.PacketFilter
@@ -136,6 +137,14 @@ object WispCommand {
 			kind.pinned = !kind.pinned
 			say(ctx, "${kind.commandName}: ${if (kind.pinned) "on the panel in the inventory" else "not on the panel"}")
 		}))
+		.then(literal("send").then(argument("name", StringArgumentType.greedyString())
+			.suggests { _, builder -> SharedSuggestionProvider.suggest(OwnPackets.saved.map { it.name }, builder) }
+			.executes { ctx ->
+				val name = StringArgumentType.getString(ctx, "name")
+				val packet = OwnPackets.find(name) ?: return@executes fail(ctx, "no saved packet is called $name")
+				val problem = packet.send()
+				if (problem == null) say(ctx, "sent ${packet.name}, ${packet.times} times") else fail(ctx, "${packet.name}: $problem")
+			}))
 		.then(literal("release").executes { say(it, "released ${PacketDelay.release()} packets") })
 		.then(literal("discard").executes { say(it, "threw away ${PacketDelay.discard()} packets") })
 		.then(literal("reset").executes {

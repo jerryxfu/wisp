@@ -167,7 +167,7 @@ object Features {
 		"packet_control", "Packet control", "Delays, holds or drops the packets you choose on the Packets page.",
 		needsPermission = true, PacketTap::control,
 		listOf(
-			Option.Switch("panel", "Panel in the inventory", PacketPanel::enabled),
+			Option.Switch("panel", "Panels in the inventory", PacketPanel::enabled),
 			Option.Slider("delay_out_ms", "Delay everything sent", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
 			Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
 		),

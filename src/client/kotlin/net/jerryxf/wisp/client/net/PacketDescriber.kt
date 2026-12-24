@@ -1,7 +1,10 @@
 package net.jerryxf.wisp.client.net
 
+import net.minecraft.core.Holder
+import net.minecraft.network.HashedStack
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.Packet
+import net.minecraft.world.item.ItemStack
 import java.lang.reflect.Modifier
 import java.util.Optional
 
@@ -39,18 +42,29 @@ object PacketDescriber {
 		return parts.joinToString(", ", "{", "}")
 	}
 
+	/** One value from a packet. */
+	fun value(value: Any?): String = try {
+		value(value, 1)
+	} catch (e: Exception) {
+		"<unreadable: ${e.javaClass.simpleName}>"
+	}
+
 	private fun value(value: Any?, depth: Int): String = when (value) {
 		null -> "null"
 		is Number, is Boolean, is Char, is Enum<*> -> value.toString()
 		is CharSequence -> "\"$value\""
 		is Component -> "\"${value.string}\""
+		HashedStack.EMPTY -> "empty"
+		is HashedStack.ActualItem -> "${value.count()} ${value.item().registeredName}"
+		is ItemStack -> if (value.isEmpty) "empty" else value.toString()
+		is Holder<*> -> value.registeredName
 		is Optional<*> -> if (value.isPresent) value(value.get(), depth) else "empty"
 		is ByteArray -> "byte[${value.size}]"
 		is IntArray -> "int[${value.size}]"
 		is LongArray -> "long[${value.size}]"
 		is Array<*> -> "${value.javaClass.componentType.simpleName}[${value.size}]"
 		is Collection<*> -> items(value, value.size, depth)
-		is Map<*, *> -> items(value.entries.map { "${it.key}→${it.value}" }, value.size, depth)
+		is Map<*, *> -> value.entries.take(MAX_ITEMS).joinToString(", ", "[", if (value.size > MAX_ITEMS) ", … ${value.size} total]" else "]") { "${it.key}: ${value(it.value, depth + 1)}" }
 		else -> when {
 			// JDK and library types (UUID, Instant, ByteBuf, ...) describe themselves well enough.
 			!value.javaClass.name.startsWith("net.minecraft.") -> value.toString()

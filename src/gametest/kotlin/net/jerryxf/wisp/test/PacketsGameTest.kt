@@ -7,9 +7,12 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.menu.WispScreen
+import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketAction
 import net.jerryxf.wisp.client.net.PacketDelay
+import net.jerryxf.wisp.client.net.PacketForm
 import net.jerryxf.wisp.client.net.PacketKind
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
@@ -60,6 +63,8 @@ class PacketsGameTest : FabricClientGameTest {
 			moving(context)
 			received(context, world)
 			list(context)
+			forms(context)
+			own(context, world)
 			stops(context, world)
 			check(GuardedElement.failures.isEmpty()) { "could not be drawn: ${GuardedElement.failures}" }
 		}
@@ -193,7 +198,7 @@ class PacketsGameTest : FabricClientGameTest {
 		context.input.releaseMouse(InputConstants.MOUSE_BUTTON_LEFT)
 		context.waitTick()
 		val after = context.fromClient { PacketPanel.part.place(it.window.guiScaledWidth, it.window.guiScaledHeight) }
-		check(after.left() == before.left() + 40) { "it did not move: $before, $after" }
+		check(after.left() == before.left() + 40 && PacketPanel.unfolded) { "it did not move: $before, $after" }
 		context.onClient { PacketPanel.part.reset() }
 
 		// Less room beside the inventory than the four buttons need.
@@ -257,7 +262,11 @@ class PacketsGameTest : FabricClientGameTest {
 		check(click.treatment == Treatment.HOLD) { "the first one should be container_click" }
 		context.click("Delay", index = 1)
 		check(close.treatment == Treatment.DELAY) { "not delayed" }
+		context.click("Actions")
 		context.click("Log")
+		context.liveScreenshot("wisp-packets-popup")
+		context.click("Close")
+		check(click.log && context.fromClient { it.gui.screen() is WispScreen }) { "the popup did not go back, or did not turn on the log" }
 		context.liveScreenshot("wisp-packets-list-chosen")
 
 		context.click("Search")
@@ -302,6 +311,113 @@ class PacketsGameTest : FabricClientGameTest {
 		context.onClient { it.player!!.connection.sendCommand("wisp packets reset") }
 		context.waitTicks(2)
 		check(PacketKinds.all.none { it.isChanged }) { "reset left something" }
+	}
+
+	/** Taking a packet apart and making it again gives the same packet. */
+	private fun forms(context: ClientGameTestContext) = context.onClient {
+		var remade = 0
+		for (kind in PacketKinds.all) {
+			val packet = kind.latest?.packet ?: continue
+			val form = PacketForm.of(packet)
+			form.values.forEach { value -> value.text }
+			if (!kind.sent) continue
+			form.values.filter { value -> value.canBeAuto }.forEach { value -> value.auto = false }
+			val again = PacketForm.of(form.build())
+			check(form.values.map { value -> value.name to value.text } == again.values.map { value -> value.name to value.text }) { "${kind.name} is not the same after making it again" }
+			remade++
+		}
+		val cannot = PacketKinds.sent.flatMap { group -> group.kinds }.filter { kind -> PacketForm.empty(kind) == null }.map { kind -> kind.name }
+		Wisp.logger.info("{} kinds remade, {} received looked at. Not without an example: {}", remade, PacketKinds.received.sumOf { group -> group.kinds.count { kind -> kind.latest != null } }, cannot)
+		check(remade > 10) { "only $remade kinds were seen" }
+	}
+
+	/** Changes a packet in the popup, sends it, saves it, and sends it from the panel. */
+	private fun own(context: ClientGameTestContext, world: TestSingleplayerContext) {
+		stand(world)
+		context.setScreen { WispScreen(null) }
+		context.click("Packets")
+		context.click("Search")
+		context.input.typeChars("set_carried_item")
+		context.waitTick()
+		context.click("Actions")
+		context.click("slot")
+		context.input.pressKey(InputConstants.KEY_BACKSPACE)
+		context.input.typeChars("x")
+		context.click("Send")
+		context.liveScreenshot("wisp-packets-popup-wrong")
+		context.click("slot")
+		repeat(3) { context.input.pressKey(InputConstants.KEY_BACKSPACE) }
+		context.input.typeChars("6")
+		context.click("Send")
+		context.waitTicks(3)
+		context.liveScreenshot("wisp-packets-popup-sent")
+		check(world.onServer { it.playerList.players[0].inventory.selectedSlot } == 6) { "the server did not get slot 6" }
+		context.click("Close")
+		check(context.count("Actions") == 1) { "the search is gone after closing the popup" }
+
+		// Without a name it gets one, with the first number that is free.
+		repeat(2) {
+			context.click("Actions")
+			context.click("Save")
+			context.click("Close")
+		}
+		check(OwnPackets.saved.map { it.name } == listOf("set_carried_item 1", "set_carried_item 2")) { "wrong names: ${OwnPackets.saved.map { it.name }}" }
+		context.setScreen { null }
+		context.openChest()
+		context.liveScreenshot("wisp-packets-numbered")
+		context.closeScreen()
+		context.onClient { OwnPackets.delete(OwnPackets.saved.first()) }
+		check(OwnPackets.freeName(PacketKinds.find("set_carried_item")!!) == "set_carried_item 1") { "a number that is free again should be used" }
+		context.onClient { OwnPackets.delete(OwnPackets.saved.first()) }
+
+		// A click in a menu, for the menu that is open when it is sent.
+		context.setScreen { WispScreen(null) }
+		context.click("Packets")
+		context.click("Search")
+		context.input.typeChars("container_click")
+		context.waitTick()
+		context.click("Actions")
+		check(context.count("Open menu") == 4) { "the numbers of the menu should be filled in" }
+		for ((name, typed) in listOf("slotNum" to "0", "buttonNum" to "0")) {
+			context.click(name)
+			repeat(4) { context.input.pressKey(InputConstants.KEY_BACKSPACE) }
+			context.input.typeChars(typed)
+		}
+		context.click("QUICK_MOVE")
+		context.click("Name")
+		context.input.typeChars("Take first")
+		context.click("Save")
+		context.liveScreenshot("wisp-packets-popup-saved")
+		context.input.resizeWindow(854, 480)
+		context.waitTicks(3)
+		context.liveScreenshot("wisp-packets-popup-small")
+		context.input.resizeWindow(1280, 800)
+		context.waitTicks(3)
+		check(OwnPackets.saved.map { it.name } == listOf("Take first")) { "not saved: ${OwnPackets.saved.map { it.name }}" }
+		context.click("Close")
+		context.setScreen { WispScreen(null) }
+		context.click("Packets")
+		context.click("Saved (3)")
+		context.liveScreenshot("wisp-packets-saved")
+		context.onClient {
+			SettingsFile.saveIfChanged()
+			OwnPackets.delete(OwnPackets.saved.single())
+			SettingsFile.load()
+		}
+		check(OwnPackets.saved.size == 1) { "a saved packet did not load back" }
+		context.setScreen { null }
+
+		stand(world)
+		fill(world)
+		context.openChest()
+		context.liveScreenshot("wisp-packets-two-panels")
+		context.press(context.fromClient { SavedPanel.find("Send") } ?: error("no saved packet on the panel"))
+		context.waitTicks(5)
+		context.liveScreenshot("wisp-packets-two-panels-sent")
+		check(world.onServer { chestItems(it) } == 2) { "the saved click did nothing: ${world.onServer { chestItems(it) }}" }
+		check(context.fromClient { it.player!!.containerMenu.slots[0].item.isEmpty }) { "the screen still shows what the server moved" }
+		context.closeScreen()
+		context.onClient { OwnPackets.delete(OwnPackets.saved.single()) }
 	}
 
 	/** Once it may not run here anymore, nothing stays behind. */

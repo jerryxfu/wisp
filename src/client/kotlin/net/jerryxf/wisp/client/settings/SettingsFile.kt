@@ -9,6 +9,8 @@ import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.hud.HudLayout
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.SavedPanel
+import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketKinds
 import java.nio.file.Files
 import java.nio.file.Path
@@ -42,6 +44,8 @@ object SettingsFile {
 		attempt("servers") { ServerAccess.replaceAll(json.getAsJsonArray("servers")?.mapNotNull { ServerAccess.parse(it.asString) }.orEmpty()) }
 		(json.get("layout") as? JsonObject)?.let(HudLayout::read)
 		(json.get("packets") as? JsonObject)?.let(PacketKinds::read)
+		attempt("saved_packets") { json.getAsJsonArray("saved_packets")?.let(OwnPackets::read) }
+		attempt("saved_panel_open") { json.get("saved_panel_open")?.let { SavedPanel.unfolded = it.asBoolean } }
 		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
 		for (feature in Features.all) {
@@ -81,7 +85,9 @@ object SettingsFile {
 			}
 		})
 		add("packets", PacketKinds.write())
+		add("saved_packets", OwnPackets.write())
 		addProperty("packet_panel_open", PacketPanel.unfolded)
+		addProperty("saved_panel_open", SavedPanel.unfolded)
 		add("layout", HudLayout.write())
 		add("servers", JsonArray().also { array -> ServerAccess.servers.forEach(array::add) })
 	}

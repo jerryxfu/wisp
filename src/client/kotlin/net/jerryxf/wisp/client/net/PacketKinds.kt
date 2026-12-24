@@ -29,6 +29,7 @@ enum class Treatment(val label: String) {
  * Changed from the client thread, read from the network thread too.
  */
 class PacketKind internal constructor(
+	internal val type: PacketType<*>,
 	/** Such as `serverbound/minecraft:container_click`. */
 	val id: String,
 	/** The game's own name, such as `container_click`. */
@@ -60,6 +61,11 @@ class PacketKind internal constructor(
 	@Volatile
 	var pinned = pinnedAtFirst
 
+	/** The last one that was seen in this world, to look at. */
+	@Volatile
+	var latest: LatestPacket? = null
+		internal set
+
 	val isChanged: Boolean get() = treatment != Treatment.NORMAL || log
 
 	/** The name for commands. The game uses some names in both directions. */
@@ -75,8 +81,9 @@ class PacketKind internal constructor(
 		PacketDelay.onChosen(this)
 	}
 
-	/** Without anything that waits: that is gone by then. */
-	internal fun forgetHold() {
+	/** Whatever was on hold is gone by then. */
+	internal fun leaveWorld() {
+		latest = null
 		if (treatment == Treatment.HOLD) treatment = Treatment.NORMAL
 	}
 
@@ -148,7 +155,7 @@ object PacketKinds {
 					leftOver += name
 					return null
 				}
-				return PacketKind(type.toString(), name, details.flow() == PacketFlow.SERVERBOUND, words, warning).also { types[type] = it }
+				return PacketKind(type, type.toString(), name, details.flow() == PacketFlow.SERVERBOUND, words, warning).also { types[type] = it }
 			}
 
 			val groups = LinkedHashMap<String, MutableList<PacketKind>>()
@@ -179,8 +186,8 @@ object PacketKinds {
 	fun find(text: String): PacketKind? =
 		all.firstOrNull { it.id == text || it.commandName == text } ?: all.filter { it.name == text }.singleOrNull()
 
-	/** Whatever was on hold in this world stays in this world. */
-	fun onLeaveWorld() = all.forEach(PacketKind::forgetHold)
+	/** What was on hold or seen in this world stays in this world. */
+	fun onLeaveWorld() = all.forEach(PacketKind::leaveWorld)
 
 	fun write() = JsonObject().apply {
 		for (kind in all) kind.write()?.let { add(kind.id, it) }

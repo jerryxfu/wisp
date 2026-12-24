@@ -3,6 +3,7 @@ package net.jerryxf.wisp.client.menu
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.Option
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractButton
 import net.minecraft.client.gui.components.AbstractSliderButton
@@ -15,6 +16,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import java.time.Duration
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal const val CONTROL_WIDTH = 140
@@ -39,6 +41,69 @@ internal val AbstractWidget.isLit: Boolean
 internal fun AbstractWidget.drawLabel(graphics: GuiGraphicsExtractor, color: Int) {
 	val font = Minecraft.getInstance().font
 	graphics.text(font, message, x + (width - font.width(message) + 1) / 2, y + (height - 7) / 2, color, false)
+}
+
+/** The text, or as much of its end as fits. */
+internal fun Font.fitEnd(text: String, room: Int): String = if (width(text) <= room) text else "…" + plainSubstrByWidth(text, room - width("…"), true)
+
+/** The text, or as much of it as fits. */
+internal fun Font.fit(text: String, room: Int): String = if (width(text) <= room) text else plainSubstrByWidth(text, room - width("…")) + "…"
+
+/**
+ * Text that opens something, underlined under the mouse. A button does something right here, and this
+ * goes somewhere, so they should not look alike.
+ */
+internal class LinkButton(label: String, private val action: () -> Unit) :
+	AbstractButton(0, 0, Minecraft.getInstance().font.width("$label >"), CONTROL_HEIGHT, Component.literal(label)) {
+
+	override fun onPress(input: InputWithModifiers) = action()
+
+	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		val font = Minecraft.getInstance().font
+		val top = y + (height - 7) / 2
+		graphics.text(font, "${message.string} >", x, top, Colors.MAIN)
+		if (isLit) graphics.fill(x, top + 9, x + font.width(message) - 1, top + 10, Colors.MAIN)
+	}
+
+	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
+}
+
+/**
+ * The top of something that unfolds, all of it a button. It shows an arrow, to the right while folded
+ * and down while open. The text next to that is up to its owner.
+ */
+internal class FoldButton(private val isOpen: () -> Boolean, private val action: () -> Unit) : AbstractButton(0, 0, 0, 0, Component.literal("Expand")) {
+	/** Tells the narrator what a click does. */
+	fun update() {
+		message = Component.literal(if (isOpen()) "Collapse" else "Expand")
+	}
+
+	/** How far down the middle of the arrow is, when that is not halfway. */
+	var arrowMiddle: Int? = null
+
+	override fun onPress(input: InputWithModifiers) = action()
+
+	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		if (isLit) graphics.fill(x, y, right, bottom, Colors.HOVER)
+		val color = if (isLit) Colors.MAIN else Colors.TEXT_MUTED
+		val left = x + ARROW_LEFT
+		val middle = y + (arrowMiddle ?: (height / 2))
+		for (step in -3..3) {
+			val depth = 3 - abs(step)
+			// The same arrow, once on its side.
+			if (isOpen()) graphics.fill(left + 3 + step, middle - 2 + depth, left + 4 + step, middle + depth, color)
+			else graphics.fill(left + 1 + depth, middle + step, left + 3 + depth, middle + step + 1, color)
+		}
+	}
+
+	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
+
+	companion object {
+		private const val ARROW_LEFT = 5
+
+		/** How far from its left side there is room for text. */
+		const val TEXT_LEFT = 18
+	}
 }
 
 /** A button in the menu's own flat style. */
@@ -208,17 +273,25 @@ internal class LineBox(private val option: Option.Line, width: Int) :
 	/** What the box held when it was last in step with the option. Only text typed since then is applied. */
 	private var applied = option.text
 
+	/** Whether what is typed was refused. */
+	var isWrong = false
+		private set
+
 	init {
 		// A longer list would be cut off, and then saved like that.
 		setMaxLength(Int.MAX_VALUE)
 		value = applied
 		setHint(Component.literal("none").withStyle(DEFAULT_HINT_STYLE))
-		setResponder { setTextColor(if (it == applied) DEFAULT_TEXT_COLOR else Colors.ORANGE) }
+		setResponder {
+			isWrong = false
+			setTextColor(if (it == applied) DEFAULT_TEXT_COLOR else Colors.ORANGE)
+		}
 	}
 
 	fun apply() {
 		if (value == applied) return
-		if (option.accept(value)) refresh() else setTextColor(Colors.RED)
+		isWrong = !option.accept(value)
+		if (isWrong) setTextColor(Colors.RED) else refresh()
 	}
 
 	/** Shows the option's value and forgets what was typed. */

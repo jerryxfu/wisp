@@ -5,11 +5,13 @@ import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.baritone.SettingGroup
 import net.jerryxf.wisp.client.hud.LayoutScreen
+import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketGroup
 import net.jerryxf.wisp.client.net.PacketKind
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketTap
+import net.jerryxf.wisp.client.net.SavedPacket
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
@@ -40,7 +42,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 	// Kept in fields because resizing the window builds all widgets again.
 	private var page = Page.FEATURES
-	private val unfolded = HashSet<Any>().also { set -> Baritone.groups.firstOrNull()?.let(set::add) }
+	private val unfolded = HashSet<Any>(Kept.entries).also { set -> Baritone.groups.firstOrNull()?.let(set::add) }
 	private var search: EditBox? = null
 
 	/** A search unfolds by itself. This is what the player folded or unfolded since it was typed. */
@@ -57,9 +59,14 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private var sentPackets = emptyList<Section>()
 	private var receivedPackets = emptyList<Section>()
 
-	/** Which direction the packets page shows. */
-	private var showsSent = true
-	private var directions = emptyList<SegmentButton>()
+	/** What the packets page shows. */
+	private enum class Tab(val label: String) { SENT("Sent"), RECEIVED("Received"), SAVED("Saved") }
+
+	private var tab = Tab.SENT
+	private var tabs = emptyList<SegmentButton>()
+
+	/** To come back to the same place from the actions of a packet. */
+	private var scroll = 0.0
 
 	/** The ones in the list now. */
 	private var shown = emptyList<Section>()
@@ -120,16 +127,17 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			addRenderableWidget(it)
 		}
 
-		directions = listOf(true, false).map { sent ->
-			val label = { "${if (sent) "Sent" else "Received"} (${matching(if (sent) sentPackets else receivedPackets)})" }
-			SegmentButton(label, if (sent) 60 else 86, CONTROL_HEIGHT, chosen = { showsSent == sent }) {
-				showsSent = sent
+		tabs = Tab.entries.map { entry ->
+			// Wide enough for the most there can be, so that it does not move while searching.
+			val width = SegmentButton.widthFor("${entry.label} (${if (entry == Tab.RECEIVED) "000" else "00"})", 5)
+			SegmentButton({ "${entry.label} (${matching(entry)})" }, width, CONTROL_HEIGHT, chosen = { tab == entry }) {
+				tab = entry
 				refresh()
 				list.setScrollAmount(0.0)
 			}
 		}
-		PacketControls.place(directions, listLeft, bodyTop + CONTROL_HEIGHT + 4)
-		directions.forEach(::addRenderableWidget)
+		PacketControls.place(tabs, listLeft, bodyTop + CONTROL_HEIGHT + 4)
+		tabs.forEach(::addRenderableWidget)
 
 		list = addRenderableWidget(RowList(minecraft, right - listLeft, 0, listLeft, bodyTop))
 		features = Features.all.map { feature ->
@@ -148,10 +156,27 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		addRenderableWidget(FlatButton("Edit layout", SIDEBAR_WIDTH, 19) { minecraft.gui.setScreen(LayoutScreen(this)) }).setPosition(left, height - 50)
 		addRenderableWidget(FlatButton("Done", SIDEBAR_WIDTH, 19) { onClose() }).setPosition(left, height - 27)
 		refresh()
+		list.setScrollAmount(scroll)
 	}
 
 	private fun packetSection(group: PacketGroup) =
-		Section(group, PacketGroupRow(group, this), group.kinds.map { PacketRow(it, list.rowWidth, this, changed = ::refresh) })
+		Section(group, PacketGroupRow(group, this), group.kinds.map { PacketRow(it, list.rowWidth, this, changed = ::refresh, open = ::openPacket) })
+
+	private fun openPacket(kind: PacketKind) = minecraft.gui.setScreen(PacketScreen(this, kind))
+
+	/** What is pinned and saved. Made again each time, because that changes. */
+	private fun savedSections(): List<Section> {
+		val pinned = (sentPackets + receivedPackets).flatMap { section ->
+			val group = section.owner as PacketGroup
+			section.rows.filterIndexed { index, _ -> group.kinds[index].pinned && matches(group, group.kinds[index]) }
+		}
+		val saved = OwnPackets.saved.filter(::matches).map { SavedRow(it, this) { minecraft.gui.setScreen(PacketScreen(this, it.kind, it)) } }
+		return listOf(Kept.PINNED to pinned, Kept.SAVED to saved).filter { (_, rows) -> words.isEmpty || rows.isNotEmpty() }.map { (kept, rows) ->
+			Section(kept, KeptRow(kept, this) { rows.size }, rows.ifEmpty { listOf(NoteRow(kept.empty, list.rowWidth)) })
+		}
+	}
+
+	private fun matches(packet: SavedPacket): Boolean = words.match(listOf(packet.name, packet.kind.name, Kept.SAVED.label))
 
 	/** The choices of the master switch in a row, and under them the button for the server list. */
 	private fun addBanner() {
@@ -190,7 +215,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private fun foldAll(unfold: Boolean) {
 		val sections = when (page) {
 			Page.BARITONE -> groups
-			Page.PACKETS -> sentPackets + receivedPackets
+			Page.PACKETS -> sentPackets + receivedPackets + savedSections()
 			else -> features
 		}
 		sections.filter { it.rows.isNotEmpty() }.forEach { remember(it.owner, unfold) }
@@ -208,12 +233,16 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		shown = when (page) {
 			Page.FEATURES -> features.filter { matches(it.owner as Feature) }
 			Page.SERVERS -> emptyList()
-			Page.PACKETS -> (if (showsSent) sentPackets else receivedPackets).mapNotNull(::foundPackets)
+			Page.PACKETS -> when (tab) {
+				Tab.SENT -> sentPackets.mapNotNull(::foundPackets)
+				Tab.RECEIVED -> receivedPackets.mapNotNull(::foundPackets)
+				Tab.SAVED -> savedSections()
+			}
 			Page.BARITONE -> groups.mapNotNull(::found)
 		}
 		val listTop = bodyTop + (CONTROL_HEIGHT + 4) * (if (page == Page.PACKETS) 2 else 1) + 2
 		list.updateSizeAndPosition(list.width, height - listTop - 8, list.x, listTop)
-		directions.forEach { it.visible = page == Page.PACKETS }
+		tabs.forEach { it.visible = page == Page.PACKETS }
 		for (section in shown) section.head.updateFoldButton()
 		list.show(
 			if (page == Page.SERVERS) listOf(addServer) + serverRows()
@@ -225,8 +254,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	}
 
 	private fun noMatch(): String {
-		val others = if (page == Page.PACKETS) matching(if (showsSent) receivedPackets else sentPackets) else 0
-		return if (others == 0) "No match." else "No match here, but $others under ${if (showsSent) "Received" else "Sent"}."
+		val others = if (page == Page.PACKETS) Tab.entries.filter { it != tab && matching(it) > 0 } else emptyList()
+		return if (others.isEmpty()) "No match." else "No match here, but ${others.joinToString(" and ") { "${matching(it)} under ${it.label}" }}."
 	}
 
 	private fun matches(feature: Feature): Boolean =
@@ -251,9 +280,15 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 	private fun matches(group: PacketGroup, kind: PacketKind): Boolean = words.match(listOf(group.name, kind.words, kind.name))
 
-	private fun matching(sections: List<Section>): Int = sections.sumOf { section ->
+	private fun matching(tab: Tab): Int = when (tab) {
+		Tab.SENT -> matching(sentPackets) { true }
+		Tab.RECEIVED -> matching(receivedPackets) { true }
+		Tab.SAVED -> matching(sentPackets + receivedPackets) { it.pinned } + OwnPackets.saved.count(::matches)
+	}
+
+	private fun matching(sections: List<Section>, which: (PacketKind) -> Boolean): Int = sections.sumOf { section ->
 		val group = section.owner as PacketGroup
-		group.kinds.count { matches(group, it) }
+		group.kinds.count { which(it) && matches(group, it) }
 	}
 
 	private fun serverRows(): List<Row> {
@@ -343,7 +378,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		graphics.text(font, if (Baritone.enabled) "May run on every server." else "Stopped until you switch it on.", left + 14 + font.width(name), top + 6, Colors.TEXT_MUTED)
 	}
 
-	/** Next to the two directions: whether anything that is chosen on this page can happen. */
+	/** Next to the tabs: whether anything that is chosen on this page can happen. */
 	private fun extractPacketState(graphics: GuiGraphicsExtractor) {
 		val held = PacketDelay.onHold
 		val (text, color) = when {
@@ -352,12 +387,13 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			held > 0 -> "$held on hold" to Colors.ORANGE
 			else -> return
 		}
-		val start = directions.last().right + 8
-		graphics.text(font, font.plainSubstrByWidth(text, right - start), start, directions.last().y + 5, color)
+		val start = tabs.last().right + 8
+		graphics.text(font, font.plainSubstrByWidth(text, right - start), start, tabs.last().y + 5, color)
 	}
 
 	/** Also runs when something else replaces the screen, such as being disconnected. */
 	override fun removed() {
+		scroll = list.scrollAmount()
 		for (section in features + groups + sentPackets + receivedPackets) section.rows.forEach(Row::apply)
 		SettingsFile.saveIfChanged()
 		Baritone.saveIfChanged()

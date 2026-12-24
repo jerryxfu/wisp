@@ -187,6 +187,16 @@ object PacketDelay {
 		}
 	}
 
+	/** Sends a packet of the player's own right away, a number of times. */
+	internal fun sendOwn(connection: Connection, packet: Packet<*>, times: Int) = synchronized(outbound) {
+		resending.set(true)
+		try {
+			for (i in 1..times) connection.send(packet, null, i == times)
+		} finally {
+			resending.set(false)
+		}
+	}
+
 	private fun handleNow(held: Held, last: Boolean) = handle(held.connection, held.packet)
 
 	/**

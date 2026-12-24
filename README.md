@@ -6,7 +6,7 @@ It guides elytra flight, shows how the server is doing, draws in the world, show
 ## Menu
 
 Open it with `J` (change it under Controls), the Wisp button on the pause screen, `/wisp menu`, or
-Mod Menu. Every feature has a switch, and `Expand` shows its options. The numbers behind a name are
+Mod Menu. Every feature has a switch, and a click on its row shows its options. The numbers behind a name are
 how many are on. Settings are saved in `config/wisp.json` within a second of a change.
 
 The search finds features and options that have every word you type, in any order.
@@ -60,11 +60,23 @@ since the game started, and in orange what goes wrong without it.
 | `Drop` | It never arrives |
 
 Anything but `Normal` turns on Packet control, and only works in singleplayer and on servers on your list.
-`Log` shows the packet in chat every time, with what is in it when you point at it. That works everywhere. It shows five per tick
-at most, because the game writes its chat to its log file.
 
-`Pin` puts a packet on the panel, which is next to your inventory and every other menu with slots while Packet control is on.
-`container_click` and `container_close` are on it from the start. Drag the panel by its top, or fold it. `→` is a packet
+`Actions >` opens a packet, with what was in the latest one:
+
+- `Log` shows it in chat every time, with what is in it when you point at it. It shows five per tick at most, because the game
+  writes its chat to its log file.
+- `Pin` puts it on the panel in your inventory.
+- One that you can send, you can also change and `Send`, up to 100 times at once. Looking and `Log` work everywhere, sending
+  only where `Hold` and `Drop` do.
+- `Save` keeps it under the name you type, or else the game's name with a number, such as `container_click 1`. It is on the Saved tab and on a second panel in your inventory, each with a `Send` button.
+
+`Open menu` behind a value means that it is taken from the menu that is open when you send it, because every menu has a new number.
+Values that cannot be typed, such as a whole item, stay what they were. A packet that Wisp has not seen yet starts with plain values,
+and a few kinds only open after one was seen. What you send does not wait behind what is on hold. A value the game cannot send only
+gives a message, but a strange one can still get you kicked by the server.
+
+The panels are next to your inventory and every other menu with slots while Packet control is on.
+`container_click` and `container_close` are pinned from the start. Click the top of a panel to fold it, or drag it to move the panel. `→` is a packet
 you send, `←` one you receive.
 
 - `Release`, or the `K` key (change it under Controls), sends everything on hold at once and in order. The server handles
@@ -183,6 +195,7 @@ same settings as the menu. A flag without a value toggles it.
 | `/wisp packets delay <packet> <ms>` | Delay a packet (0 to 10000) |
 | `/wisp packets delay out\|in\|both <ms>` | Delay everything that is sent or received |
 | `/wisp packets release` | Send everything on hold; `discard` throws it away |
+| `/wisp packets send <name>` | Send a packet you saved |
 | `/wisp packets log <packet>` | Show a packet in chat, or stop that |
 | `/wisp packets pin <packet>` | Put a packet on the panel in the inventory, or take it off |
 | `/wisp packets reset` | Every packet back to normal, and none in chat |
@@ -203,13 +216,13 @@ Nothing is delayed, held or dropped during login or configuration.
 | Path | What |
 |---|---|
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
-| `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketLog`, `PacketFilter`, `PacketDescriber` |
+| `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown) |
 | `src/client/kotlin/.../hud` | `HudPart` (a part of the display and its place), `HudLayout` (all of them), `LayoutScreen` (moves them), `GuardedElement` (switches a part off when drawing it fails, instead of closing the game), `Shapes` |
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the server list), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
-| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, and `PacketPanel`, the panel in the inventory |
+| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel` and `SavedPanel`, the panels in the inventory |
 | `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook) |
 | `src/gametest` | End-to-end test that runs against a real client |
 

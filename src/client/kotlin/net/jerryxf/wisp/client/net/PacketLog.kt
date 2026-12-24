@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
 
-enum class PacketAction { PASSED, DELAYED, HELD, DROPPED }
+enum class PacketAction { PASSED, DELAYED, HELD, DROPPED, CUSTOM }
 
 class PacketEntry(
 	val seq: Long,
@@ -34,6 +34,9 @@ class PacketEntry(
 		return "#$seq $arrow ${if (short) id.substringAfter('/').removePrefix("minecraft:") else id}$notes"
 	}
 }
+
+/** The last one that was seen of its kind. */
+class LatestPacket(val packet: Packet<*>, val nanos: Long)
 
 /**
  * Recent packets and per-type counters.
@@ -70,6 +73,7 @@ object PacketLog {
 		val kind = PacketKinds.of(packet.type())
 		val id = kind?.id ?: packet.type().toString()
 		counts.computeIfAbsent(id) { LongAdder() }.increment()
+		if (action != PacketAction.CUSTOM) kind?.latest = LatestPacket(packet, System.nanoTime())
 		val toChat = kind?.log == true
 		if (!toChat && !(enabled && PacketFilter.shouldRecord(id))) return
 

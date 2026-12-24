@@ -11,6 +11,7 @@ import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
@@ -51,6 +52,7 @@ object WispClient : ClientModInitializer {
 		WispCommand.register()
 		MenuAccess.register()
 		PacketPanel.register()
+		SavedPanel.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		Baritone.register()
