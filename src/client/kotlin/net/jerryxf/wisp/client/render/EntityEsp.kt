@@ -1,5 +1,6 @@
 package net.jerryxf.wisp.client.render
 
+import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.item.ItemEntity
@@ -7,8 +8,10 @@ import net.minecraft.world.entity.monster.Enemy
 import net.minecraft.world.entity.player.Player
 import java.util.EnumSet
 
-/** Bounding boxes, tracers and name labels for nearby entities. */
+/** Bounding boxes, tracers and name labels for nearby entities. Only draws where [MasterSwitch] allows it. */
 object EntityEsp : FrameListener {
+	const val MAX_RANGE = 512
+
 	enum class Target(val color: Int) {
 		PLAYERS(Draw.rgb(0xFF5555)),
 		HOSTILE(Draw.rgb(0xFFAA00)),
@@ -20,7 +23,7 @@ object EntityEsp : FrameListener {
 	var tracers = false
 	var labels = false
 	var throughWalls = true
-	var range = 64.0
+	var range = 64
 	val targets: EnumSet<Target> = EnumSet.of(Target.PLAYERS, Target.HOSTILE)
 
 	/** Entities highlighted in the most recent frame. */
@@ -29,11 +32,14 @@ object EntityEsp : FrameListener {
 		private set
 
 	override fun onFrame(frame: FrameContext) {
-		if (!enabled) return
+		if (!enabled || !MasterSwitch.allowsRestricted) {
+			lastDrawn = 0
+			return
+		}
 
 		val self = frame.camera.entity()
 		val cameraPos = frame.camera.position()
-		val maxDistanceSqr = range * range
+		val maxDistanceSqr = range.toDouble() * range
 		var drawn = 0
 
 		for (entity in frame.level.entitiesForRendering()) {

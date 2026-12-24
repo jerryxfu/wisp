@@ -1,6 +1,7 @@
 package net.jerryxf.wisp.client.net
 
 import io.netty.channel.ChannelFutureListener
+import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.network.Connection
 import net.minecraft.network.ConnectionProtocol
 import net.minecraft.network.protocol.Packet
@@ -12,12 +13,19 @@ import net.minecraft.network.protocol.PacketFlow
  * Both functions return true when the packet was taken over (dropped or queued for later) and
  * vanilla must not continue with it.
  *
- * Everything is logged in every protocol phase, but packets are only dropped or delayed during
- * PLAY. Login and configuration switch the packet codec mid-stream, so holding a packet across
- * such a switch would encode or decode it with the wrong protocol. "Terminal" packets are the
- * ones that trigger a switch; they flush the queue first and are never held themselves.
+ * Packets are only dropped or delayed while [control] is on and [MasterSwitch] allows it, and only
+ * during PLAY; they are logged in every protocol phase. Login and configuration switch the packet
+ * codec mid-stream, so holding a packet across such a switch would encode or decode it with the
+ * wrong protocol. "Terminal" packets are the ones that trigger a switch; they flush the queue
+ * first and are never held themselves.
  */
 object PacketTap {
+	/** The switch for dropping and delaying. The patterns and delays themselves are kept while it is off. */
+	@Volatile
+	var control = false
+
+	private val controlling: Boolean get() = control && MasterSwitch.allowsRestricted
+
 	/** Client thread, usually. */
 	@JvmStatic
 	fun onSend(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean): Boolean {
@@ -28,11 +36,11 @@ object PacketTap {
 			PacketLog.record(packet, PacketAction.PASSED)
 			return false
 		}
-		if (PacketFilter.shouldDrop(packet.type().toString())) {
+		if (controlling && PacketFilter.shouldDrop(packet.type().toString())) {
 			PacketLog.record(packet, PacketAction.DROPPED)
 			return true
 		}
-		if (PacketDelay.holdOutbound(connection, packet, listener, flush)) {
+		if (PacketDelay.holdOutbound(connection, packet, listener, flush, delayOr0(PacketDelay.outboundMs))) {
 			PacketLog.record(packet, PacketAction.DELAYED)
 			return true
 		}
@@ -50,17 +58,20 @@ object PacketTap {
 			PacketLog.record(packet, PacketAction.PASSED)
 			return false
 		}
-		if (PacketFilter.shouldDrop(packet.type().toString())) {
+		if (controlling && PacketFilter.shouldDrop(packet.type().toString())) {
 			PacketLog.record(packet, PacketAction.DROPPED)
 			return true
 		}
-		if (PacketDelay.holdInbound(connection, packet)) {
+		if (PacketDelay.holdInbound(connection, packet, delayOr0(PacketDelay.inboundMs))) {
 			PacketLog.record(packet, PacketAction.DELAYED)
 			return true
 		}
 		PacketLog.record(packet, PacketAction.PASSED)
 		return false
 	}
+
+	/** Packets still pass through [PacketDelay] with no delay, so a queue that was filling drains in order. */
+	private fun delayOr0(ms: Int): Int = if (controlling) ms else 0
 
 	/**
 	 * In singleplayer the integrated server's connections live in the same JVM and go through

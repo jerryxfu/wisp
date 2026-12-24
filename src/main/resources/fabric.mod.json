@@ -3,7 +3,7 @@
 	"id": "wisp",
 	"version": "${version}",
 	"name": "Wisp",
-	"description": "Client-side research mod: world-space debug rendering and network packet inspection.",
+	"description": "Personal client mod: world-space drawing, packet tools, and a list of servers where they may run.",
 	"authors": [
 		"jerryxf"
 	],
@@ -15,6 +15,12 @@
 		"client": [
 			{
 				"value": "net.jerryxf.wisp.client.WispClient",
+				"adapter": "kotlin"
+			}
+		],
+		"modmenu": [
+			{
+				"value": "net.jerryxf.wisp.client.menu.ModMenuEntry",
 				"adapter": "kotlin"
 			}
 		]
@@ -31,5 +37,8 @@
 		"java": ">=25",
 		"fabric-api": "*",
 		"fabric-language-kotlin": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
 	}
 }

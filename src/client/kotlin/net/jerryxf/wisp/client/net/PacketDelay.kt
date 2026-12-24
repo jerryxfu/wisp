@@ -45,12 +45,12 @@ object PacketDelay {
 	val heldInbound: Int get() = synchronized(inbound) { inbound.size }
 
 	/** Queues an outgoing packet. Returns false when it should be sent right away instead. */
-	fun holdOutbound(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean): Boolean =
-		hold(outbound, outboundMs, connection, packet, listener, flush)
+	fun holdOutbound(connection: Connection, packet: Packet<*>, listener: ChannelFutureListener?, flush: Boolean, delayMs: Int): Boolean =
+		hold(outbound, delayMs, connection, packet, listener, flush)
 
 	/** Queues an incoming packet. Returns false when it should be handled right away instead. */
-	fun holdInbound(connection: Connection, packet: Packet<*>): Boolean =
-		hold(inbound, inboundMs, connection, packet, null, false)
+	fun holdInbound(connection: Connection, packet: Packet<*>, delayMs: Int): Boolean =
+		hold(inbound, delayMs, connection, packet, null, false)
 
 	private fun hold(
 		queue: ArrayDeque<Held>, delayMs: Int,

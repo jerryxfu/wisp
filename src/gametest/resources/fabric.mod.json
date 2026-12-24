@@ -9,6 +9,10 @@
 			{
 				"value": "net.jerryxf.wisp.test.WispClientGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.ElytraGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

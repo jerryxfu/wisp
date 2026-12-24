@@ -6,23 +6,44 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.command.WispCommand
+import net.jerryxf.wisp.client.flight.ElytraHud
+import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
+import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.jerryxf.wisp.client.settings.ServerAccess
+import net.jerryxf.wisp.client.settings.SettingsFile
 import org.spongepowered.asm.mixin.MixinEnvironment
 
 object WispClient : ClientModInitializer {
+	private var ticks = 0
+
 	override fun onInitializeClient() {
+		SettingsFile.load()
+		ClientTickEvents.END_CLIENT_TICK.register { if (++ticks % 20 == 0) SettingsFile.saveIfChanged() }
+		ClientLifecycleEvents.CLIENT_STOPPING.register { SettingsFile.saveIfChanged() }
+
+		ClientPlayConnectionEvents.INIT.register { listener, _ ->
+			ServerAccess.onEnterWorld(listener.connection, isRealm = listener.serverData?.isRealm == true)
+		}
+
 		WorldRender.register(EntityEsp)
 		WorldRender.register(BlockMarks)
 
 		// Delayed packets are released every tick and, for finer timing, every rendered frame.
 		ClientTickEvents.START_CLIENT_TICK.register { PacketDelay.pump() }
 		WorldRender.register { PacketDelay.pump() }
-		ClientPlayConnectionEvents.DISCONNECT.register { _, _ -> PacketDelay.clear() }
+		ClientPlayConnectionEvents.DISCONNECT.register { listener, _ ->
+			PacketDelay.clear()
+			ServerAccess.onLeaveWorld(listener.connection)
+			MasterSwitch.onLeaveWorld()
+		}
 
 		WispCommand.register()
+		MenuAccess.register()
+		ElytraHud.register()
 
 		// Dev check, see README: `./gradlew runClient -Paudit` applies every mixin of every loaded
 		// mod right away, so a broken injection fails here instead of when its class first loads.
@@ -34,6 +55,6 @@ object WispClient : ClientModInitializer {
 			}
 		}
 
-		Wisp.logger.info("Wisp ready: /wisp for status")
+		Wisp.logger.info("Wisp ready: /wisp menu, or /wisp for status")
 	}
 }

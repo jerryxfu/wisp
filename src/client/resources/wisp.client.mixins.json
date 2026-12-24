@@ -3,6 +3,7 @@
 	"package": "net.jerryxf.wisp.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"ConnectScreenMixin",
 		"ConnectionMixin",
 		"LevelExtractorMixin"
 	],

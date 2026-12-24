@@ -1,5 +1,6 @@
 package net.jerryxf.wisp.client.net
 
+import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.BundlePacket
@@ -47,6 +48,10 @@ object PacketLog {
 	private val counts = ConcurrentHashMap<String, LongAdder>()
 	private val nextSeq = AtomicLong(1)
 
+	/** Off by default: a full buffer keeps up to [CAPACITY] packets, chunks included, in memory. */
+	@Volatile
+	var enabled = false
+
 	/** Write every recorded packet, with its fields, to `logs/latest.log`. */
 	@Volatile
 	var toFile = false
@@ -56,6 +61,8 @@ object PacketLog {
 	var toChat = false
 
 	fun record(packet: Packet<*>, action: PacketAction, bundled: Boolean = false) {
+		if (!enabled || !MasterSwitch.allowsSafe) return
+
 		// A bundle is only a wrapper the server uses to apply several packets in the same tick.
 		if (packet is BundlePacket<*>) {
 			for (sub in packet.subPackets()) record(sub, action, bundled = true)

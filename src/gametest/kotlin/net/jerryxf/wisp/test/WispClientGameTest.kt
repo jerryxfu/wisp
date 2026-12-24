@@ -1,29 +1,67 @@
 package net.jerryxf.wisp.test
 
+import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.menu.MenuAccess
+import net.jerryxf.wisp.client.menu.SearchWords
+import net.jerryxf.wisp.client.menu.WispScreen
 import net.jerryxf.wisp.client.net.PacketAction
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketDescriber
 import net.jerryxf.wisp.client.net.PacketFilter
 import net.jerryxf.wisp.client.net.PacketLog
+import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
-import net.minecraft.client.Minecraft
-import net.minecraft.client.Screenshot
+import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.jerryxf.wisp.client.settings.MasterSwitch.Mode
+import net.jerryxf.wisp.client.settings.ServerAccess
+import net.jerryxf.wisp.client.settings.ServerAccess.Place
+import net.jerryxf.wisp.client.settings.SettingsFile
+import net.minecraft.client.gui.screens.PauseScreen
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.gui.screens.TitleScreen
+import java.net.ServerSocket
 import java.nio.file.Files
-import java.nio.file.Path
+import java.util.Properties
 
 /**
- * End-to-end check against a real client in a throwaway singleplayer world.
+ * End-to-end check against a real client, in a throwaway singleplayer world and on a local server.
  *
  * Run with `./gradlew runClientGameTest`. This code runs on its own thread; anything that touches
  * game state has to go through `runOnClient` / `computeOnClient`.
  */
 class WispClientGameTest : FabricClientGameTest {
 	override fun runTest(context: ClientGameTestContext) {
+		if (!isSelected("menu")) return
+		context.onClient {
+			ServerAccess.replaceAll(emptyList())
+			MasterSwitch.mode = Mode.AUTO
+			PacketLog.enabled = true
+			PacketTap.control = true
+		}
+		// Through Mod Menu, which finds Wisp's screen by itself. By name, because the test does not compile against it.
+		val modMenu = Class.forName("com.terraformersmc.modmenu.ModMenu").getMethod("getConfigScreen", String::class.java, Screen::class.java)
+		context.setScreen { modMenu.invoke(null, Wisp.MOD_ID, TitleScreen()) as Screen? }
+		context.waitForScreen(WispScreen::class.java)
+		context.waitTick()
+		context.liveScreenshot("wisp-menu-title")
+		context.setScreen { TitleScreen() }
+
+		// The same cases as in Shelf's search.test.ts.
+		check(SearchWords("mac acb").marks("Macbeth.pptx") == listOf(0..2 to 0, 3..3 to 1)) { "a shared letter is not the earlier word's" }
+		check(SearchWords("RÉSUMÉ").match(listOf("resume.docx")) && !SearchWords("labo docx").match(listOf("Labo 4.pdf"))) { "wrong match" }
+
+		singleplayer(context)
+		server(context)
+		Wisp.logger.info("Wisp client gametest passed")
+	}
+
+	private fun singleplayer(context: ClientGameTestContext) {
 		context.worldBuilder().create().use { world ->
 			val connection = world.connection
 			connection.waitForChunksRender()
@@ -100,33 +138,171 @@ class WispClientGameTest : FabricClientGameTest {
 				EntityEsp.enabled = false
 				BlockMarks.clear()
 			}
-			Wisp.logger.info("Wisp client gametest passed")
+			menu(context)
 		}
 	}
-}
 
-// The Java signatures are generic over the exception type, which Kotlin cannot infer from a lambda.
-private fun ClientGameTestContext.onClient(action: (Minecraft) -> Unit) =
-	runOnClient<RuntimeException> { action(it) }
+	/** Uses the menu the way a player does: opens it with the key and clicks and types in it. */
+	private fun menu(context: ClientGameTestContext) {
+		check(context.fromClient { ServerAccess.place } == Place.SINGLEPLAYER) { "singleplayer not recognised" }
 
-private fun <T> ClientGameTestContext.fromClient(function: (Minecraft) -> T): T =
-	computeOnClient<T, RuntimeException> { function(it) }
+		context.input.pressKey(MenuAccess.key)
+		context.waitForScreen(WispScreen::class.java)
+		context.click("Entity boxes")
+		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
+		context.click("Expand", index = 2)
+		context.liveScreenshot("wisp-menu-singleplayer")
 
-/**
- * Saves the last frame the game drew on its own.
- *
- * `takeScreenshot` from the gametest API renders an extra frame by calling the renderer directly,
- * outside the scope in which vanilla collects per-frame gizmos, so nothing drawn with gizmos
- * (Wisp's shapes, vanilla's F3 debug renderers) shows up in it.
- */
-private fun ClientGameTestContext.liveScreenshot(name: String): Path {
-	val file = fromClient { client ->
-		val file = client.gameDirectory.toPath().resolve("screenshots").resolve("$name.png")
-		Files.createDirectories(file.parent)
-		Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget()) { image -> image.use { it.writeToFile(file) } }
-		file
+		// Text is applied on Enter, not while typing.
+		context.input.setCursorPos(427.0, 400.0) // over the list
+		context.input.scroll(-20.0)
+		context.waitTicks(2)
+		context.click("Drop these packets")
+		context.input.typeChars("Set_Time, sound")
+		context.waitTick()
+		check(PacketFilter.drop.isEmpty()) { "a half-typed name was applied: ${PacketFilter.drop}" }
+		context.input.pressKey(InputConstants.KEY_RETURN)
+		context.waitTick()
+		check(PacketFilter.drop == listOf("set_time", "sound")) { "typed names were not applied: ${PacketFilter.drop}" }
+
+		// Every word has to match, and what matches in a folded feature unfolds it.
+		context.click("Collapse all")
+		check(context.count("Expand") == 5) { "collapse all left something open" }
+		context.click("Search")
+		context.input.typeChars("boxes walls cross")
+		context.waitTick()
+		check(context.count("Collapse") == 1 && context.count("Expand") == 0) { "the search should leave only entity boxes, unfolded" }
+		context.liveScreenshot("wisp-menu-search")
+		context.click("Collapse")
+		check(context.count("Expand") == 1) { "a feature unfolded by the search cannot be folded" }
+		context.click("Search")
+		context.input.pressKey(InputConstants.KEY_BACKSPACE)
+		context.waitTick()
+		check(context.count("Collapse") == 1) { "typing on should unfold it again" }
+		context.setScreen { WispScreen(null) }
+		context.click("Expand all")
+		check(context.count("Collapse") == 5) { "expand all left something closed" }
+		context.input.resizeWindow(1600, 1000)
+		context.waitTicks(3)
+		context.liveScreenshot("wisp-menu-large")
+		context.input.resizeWindow(854, 480)
+		context.waitTicks(3)
+
+		// Everything survives being written and read back.
+		context.onClient { EntityEsp.range = 96 }
+		context.waitTicks(25)
+		check("set_time" in Files.readString(SettingsFile.path)) { "settings were not saved" }
+		context.onClient {
+			PacketFilter.clear()
+			EntityEsp.enabled = false
+			EntityEsp.range = 8
+			EntityEsp.targets.clear()
+			SettingsFile.load()
+		}
+		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == 4 && PacketFilter.drop.size == 2) { "settings did not load back" }
+
+		// A damaged file is kept aside and changes nothing.
+		context.onClient {
+			Files.writeString(SettingsFile.path, "{ \"features\": ")
+			SettingsFile.load()
+		}
+		check(Files.exists(SettingsFile.path.resolveSibling("wisp.json.broken")) && EntityEsp.range == 96) { "a damaged settings file was not set aside" }
+
+		context.onClient { PacketFilter.clear() }
+		context.setScreen { PauseScreen(true) }
+		context.waitTick()
+		check(PacketFilter.drop.isEmpty()) { "closing the menu brought back old text: ${PacketFilter.drop}" }
+		context.liveScreenshot("wisp-pause")
+		context.click("Wisp")
+		context.waitForScreen(WispScreen::class.java)
+		context.setScreen { null }
+
+		context.onClient { it.player!!.connection.sendCommand("wisp menu") }
+		context.waitForScreen(WispScreen::class.java)
+		context.setScreen { null }
 	}
-	// The pixels are read back from the GPU asynchronously.
-	waitFor({ Files.exists(file) }, 100)
-	return file
+
+	/** On a server nothing that needs permission runs until the server is on the list. */
+	private fun server(context: ClientGameTestContext) {
+		val properties = Properties()
+		properties.setProperty("accepts-transfers", "true")
+		properties.setProperty("max-players", "5")
+		// Not the default port: another server on this computer may have it, and the client would join that one.
+		properties.setProperty("server-port", ServerSocket(0).use { it.localPort }.toString())
+		context.worldBuilder().createServer(properties).use { server ->
+			server.connect().use { connection ->
+				connection.waitForChunksRender()
+				server.runCommand("execute as @p at @s run summon minecraft:cow ^2 ^ ^6 {NoAI:1b}")
+				context.onClient {
+					EntityEsp.enabled = true
+					PacketFilter.drop += "clientbound/minecraft:set_time"
+				}
+
+				val address = context.fromClient { ServerAccess.address }
+				check(address != null && address.startsWith("localhost")) { "wrong address: $address" }
+				check(context.fromClient { ServerAccess.place } == Place.UNLISTED) { "server should not be on the list" }
+				context.checkRestricted(server, running = false)
+
+				context.input.pressKey(MenuAccess.key)
+				context.waitForScreen(WispScreen::class.java)
+				context.waitTick()
+				context.liveScreenshot("wisp-menu-unlisted")
+				context.click("Allow on this server")
+				check(context.fromClient { ServerAccess.servers } == listOf(address)) { "the button did not list the server" }
+				context.click("Servers")
+				context.liveScreenshot("wisp-menu-servers")
+				context.setScreen { null }
+				context.checkRestricted(server, running = true)
+
+				// The master switch, on a server that is on the list.
+				context.input.pressKey(MenuAccess.key)
+				context.waitForScreen(WispScreen::class.java)
+				context.click("Safe only")
+				context.checkRestricted(server, running = false)
+				context.liveScreenshot("wisp-menu-safe-only")
+				context.click("All off")
+				context.onClient { PacketLog.reset() }
+				context.waitTicks(10)
+				check(PacketLog.tail(1).isEmpty() && EntityEsp.lastDrawn == 0) { "something still runs with everything off" }
+
+				// And off the list, where only "All on" lets everything run.
+				context.click("Remove from list")
+				context.click("Auto")
+				context.checkRestricted(server, running = false)
+				context.click("All on")
+				context.checkRestricted(server, running = true)
+				context.liveScreenshot("wisp-menu-all-on")
+				check("\"mode\": \"auto\"" in Files.readString(SettingsFile.path)) { "all on should not be saved" }
+				context.setScreen { null }
+
+				context.onClient { ServerAccess.allow(address) }
+
+				// Servers behind a proxy send players back to configuration on the same connection.
+				context.onClient { ServerAccess.onEnterWorld(it.connection!!.connection, isRealm = false) }
+				check(context.fromClient { ServerAccess.place } == Place.LISTED) { "re-entering forgot the server" }
+
+				// Transferred to the same server under a name that is not on the list.
+				val port = address.substringAfter(':', "25565")
+				server.runCommand("transfer 127.0.0.1 $port @a")
+				context.waitFor({ ServerAccess.address?.startsWith("127.0.0.1") == true && it.level != null }, 200)
+				connection.waitForChunksRender()
+				check(context.fromClient { ServerAccess.place } == Place.UNLISTED) { "a transfer kept the permission" }
+				check(MasterSwitch.mode == Mode.AUTO) { "all on survived a transfer" }
+				check(context.fromClient { it.currentServer?.ip } == address) { "vanilla now tracks transfers, ServerAccess may be simplified" }
+				context.checkRestricted(server, running = false)
+			}
+		}
+		check(context.fromClient { ServerAccess.place } == Place.NOWHERE && !MasterSwitch.allowsRestricted) { "still allowed after leaving" }
+	}
+
+	/** Both kinds of restricted feature, with their switches on. */
+	private fun ClientGameTestContext.checkRestricted(server: TestServerContext, running: Boolean) {
+		onClient { PacketLog.reset() }
+		server.runCommand("time set 1000")
+		waitTicks(30)
+		check((EntityEsp.lastDrawn > 0) == running) { "entity boxes: ${EntityEsp.lastDrawn} drawn, expected running = $running" }
+		val time = PacketLog.tail(PacketLog.CAPACITY).filter { it.id == "clientbound/minecraft:set_time" }
+		val expected = if (running) PacketAction.DROPPED else PacketAction.PASSED
+		check(time.isNotEmpty() && time.all { it.action == expected }) { "set_time: ${time.map { it.summary() }}, expected $expected" }
+	}
 }

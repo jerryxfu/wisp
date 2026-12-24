@@ -1,0 +1,85 @@
+package net.jerryxf.wisp.client.settings
+
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import net.fabricmc.loader.api.FabricLoader
+import net.jerryxf.wisp.Wisp
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
+/**
+ * Keeps every feature's settings and the server list in `config/wisp.json`.
+ *
+ * Nothing has to announce a change: [saveIfChanged] runs once a second and compares.
+ */
+object SettingsFile {
+	val path: Path = FabricLoader.getInstance().configDir.resolve("wisp.json")
+
+	private val gson = GsonBuilder().setPrettyPrinting().create()
+	private var saved: JsonObject? = null
+
+	fun load() {
+		if (!Files.exists(path)) return
+		val json = try {
+			JsonParser.parseString(Files.readString(path)).asJsonObject
+		} catch (e: Exception) {
+			// Keep the unreadable file: the next save would overwrite it.
+			val aside = path.resolveSibling("wisp.json.broken")
+			Wisp.logger.error("Could not read {}, using defaults. The old file is now {}", path, aside, e)
+			Files.move(path, aside, REPLACE_EXISTING)
+			return
+		}
+
+		attempt("mode") { json.get("mode")?.let { MasterSwitch.read(it.asString) } }
+		attempt("servers") { ServerAccess.replaceAll(json.getAsJsonArray("servers")?.mapNotNull { ServerAccess.parse(it.asString) }.orEmpty()) }
+		val features = json.get("features") as? JsonObject ?: return
+		for (feature in Features.all) {
+			val values = features.get(feature.id) as? JsonObject ?: continue
+			for (option in feature.options + feature.enabled) {
+				val value = values.get(option.key) ?: continue
+				attempt("${feature.id}.${option.key}") { option.read(value) }
+			}
+		}
+	}
+
+	fun saveIfChanged() {
+		val current = snapshot()
+		if (current == saved) return
+		// Remembered even when writing fails, so a full disk is not logged every second.
+		saved = current
+		try {
+			Files.createDirectories(path.parent)
+			// Written next to the real file first, so a crash halfway cannot leave half a file.
+			val temporary = path.resolveSibling("wisp.json.tmp")
+			Files.writeString(temporary, gson.toJson(current))
+			Files.move(temporary, path, REPLACE_EXISTING)
+		} catch (e: Exception) {
+			Wisp.logger.error("Could not save {}", path, e)
+		}
+	}
+
+	private fun snapshot() = JsonObject().apply {
+		addProperty("mode", MasterSwitch.write())
+		add("features", JsonObject().apply {
+			for (feature in Features.all) {
+				add(feature.id, JsonObject().apply {
+					add(feature.enabled.key, feature.enabled.write())
+					for (option in feature.options) add(option.key, option.write())
+				})
+			}
+		})
+		add("servers", JsonArray().also { array -> ServerAccess.servers.forEach(array::add) })
+	}
+
+	/** One bad value, for example from editing the file by hand, should not cost the others. */
+	private fun attempt(what: String, read: () -> Unit) {
+		try {
+			read()
+		} catch (e: Exception) {
+			Wisp.logger.warn("Ignoring the saved value of {}", what, e)
+		}
+	}
+}

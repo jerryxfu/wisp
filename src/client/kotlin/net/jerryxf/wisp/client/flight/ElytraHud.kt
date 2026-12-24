@@ -1,0 +1,416 @@
+package net.jerryxf.wisp.client.flight
+
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
+import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
+import net.jerryxf.wisp.client.menu.Colors
+import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.Direction
+import net.minecraft.util.Mth
+import net.minecraft.world.level.ClipContext
+import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.phys.HitResult
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/**
+ * What is shown around the crosshair while gliding: speed and heights on the left, and on the right
+ * the angle the player looks at, beside a ribbon with the range to aim for.
+ *
+ * It only shows. Nothing here moves the camera or sends anything.
+ */
+object ElytraHud {
+	enum class Mode(val label: String) {
+		/** Up and down, to gain height. See [ElytraGuide]. */
+		HEIGHT("Height"),
+
+		/** Up and down as well, but to go fast without losing height. */
+		SPEED("Speed"),
+
+		/** One flat range, to go far without doing much. */
+		GLIDE("Glide"),
+
+		/** No ribbon and no advice, only the numbers. */
+		OFF("Off"),
+	}
+
+	var enabled = true
+	var mode = Mode.HEIGHT
+
+	/** Whether sneaking in the air goes to the next [mode]. Sneaking does nothing else while gliding. */
+	var sneakSwitches = true
+	var numbers = true
+
+	private val guide = ElytraGuide()
+
+	private var gliding = false
+	private var sneaking = false
+	private var speed = 0.0
+
+	/** Blocks above the ground right below, or null over the void. */
+	private var height: Int? = null
+
+	private val tops = Tops()
+
+	/** What the elytra has left, or null when it cannot wear out. */
+	var time: ElytraTime? = null
+		private set
+
+	/** Ticks left to show the name of the mode brighter, after switching. */
+	private var nameTicks = 0
+
+	/** The range as drawn. It slides to where it should be, so that the eye can follow. */
+	private var from = 0f
+	private var to = 0f
+	private var lastFrom = 0f
+	private var lastTo = 0f
+
+	/** Of the ribbon, in this frame. */
+	private var radius = WHEEL_RADIUS
+
+	/** What to do, or null in [Mode.OFF]. Holding an angle first takes getting there. */
+	fun instruction(pitch: Float): Instruction? {
+		val range = range ?: return null
+		val instruction = if (mode == Mode.GLIDE) Instruction.HOLD else guide.instruction
+		return when {
+			instruction != Instruction.HOLD -> instruction
+			pitch < range.start - NEAR -> Instruction.DESCEND
+			pitch > range.endInclusive + NEAR -> Instruction.CLIMB
+			else -> Instruction.HOLD
+		}
+	}
+
+	/** The angles to look at, positive down, or null in [Mode.OFF]. */
+	val range: ClosedFloatingPointRange<Float>?
+		get() = when (mode) {
+			Mode.HEIGHT, Mode.SPEED -> guide.from..guide.to
+			Mode.GLIDE -> ElytraGuide.FLAT
+			Mode.OFF -> null
+		}
+
+	/** Why the mode cannot do its thing right now, or null when it can. */
+	val alert: ElytraGuide.Alert? get() = if (hasTurns) guide.alert else null
+
+	/** The name of the mode, in parentheses while it cannot do its thing: an [alert], or gaining height before going fast. */
+	val modeName: String
+		get() = if (alert != null || mode == Mode.SPEED && !guide.isFast) "(${mode.label})" else mode.label
+
+	/** How close the next turn is, from 0 to 1. Null in modes without turns and while holding. */
+	val nextTurn: Float? get() = if (hasTurns) guide.turn else null
+
+	private val hasTurns: Boolean get() = mode == Mode.HEIGHT || mode == Mode.SPEED
+
+	fun register() {
+		ClientTickEvents.END_CLIENT_TICK.register(::tick)
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra")) { graphics, delta ->
+			val minecraft = Minecraft.getInstance()
+			val player = minecraft.player
+			if (gliding && player != null) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))
+		}
+	}
+
+	private fun tick(minecraft: Minecraft) {
+		val player = minecraft.player
+		val starting = !gliding
+		gliding = enabled && MasterSwitch.allowsSafe && player != null && player.isFallFlying
+		if (!gliding || player == null || minecraft.isPaused) return
+
+		val sneak = minecraft.options.keyShift.isDown
+		if (nameTicks > 0) nameTicks--
+		if (starting) {
+			guide.start()
+			tops.start(player.y)
+		} else if (sneakSwitches && sneak != sneaking && (sneak || minecraft.options.toggleCrouch().get())) {
+			// With sneaking set to toggle, every press changes the key's state and none is a release.
+			mode = Mode.entries[(mode.ordinal + 1) % Mode.entries.size]
+			nameTicks = NAME_TICKS
+		}
+		sneaking = sneak
+
+		speed = player.deltaMovement.length() * TICKS_PER_SECOND
+		tops.update(player.y, player.deltaMovement.y)
+		time = ElytraTime.of(player)
+		PathMarker.tick(player.deltaMovement, starting)
+		val ground = groundBelow(player)
+		height = ground?.let { (player.y - it).roundToInt() }
+
+		// Also in the other modes, so that it knows where the player is when it is switched on.
+		val room = player.y - max(ground ?: player.level().minY.toDouble(), groundAhead(player))
+		guide.update(speed, player.deltaMovement.y * TICKS_PER_SECOND, room, fast = mode == Mode.SPEED)
+		val wanted = range ?: return
+		lastFrom = from
+		lastTo = to
+		from = if (starting) wanted.start else Mth.approach(from, wanted.start, SLIDE)
+		to = if (starting) wanted.endInclusive else Mth.approach(to, wanted.endInclusive, SLIDE)
+	}
+
+	private fun groundBelow(player: LocalPlayer): Double? {
+		val level = player.level()
+		val end = player.position().with(Direction.Axis.Y, level.minY.toDouble())
+		val hit = level.clip(ClipContext(player.position(), end, ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player))
+		return if (hit.type == HitResult.Type.MISS) null else hit.location.y
+	}
+
+	/** The highest ground on the way of the next dive. Under a roof, as in the Nether, there is no quick way to tell. */
+	private fun groundAhead(player: LocalPlayer): Double {
+		val level = player.level()
+		val nothing = level.minY.toDouble()
+		fun surface(x: Double, z: Double) = level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z)).toDouble()
+		if (surface(player.x, player.z) > player.y) return nothing
+
+		val movement = player.deltaMovement
+		val horizontal = movement.horizontalDistance()
+		if (horizontal < 0.05) return nothing
+		return (STEP..LOOK_AHEAD step STEP).maxOf { distance ->
+			surface(player.x + movement.x / horizontal * distance, player.z + movement.z / horizontal * distance)
+		}
+	}
+
+	private fun draw(graphics: GuiGraphicsExtractor, font: Font, player: LocalPlayer, partialTick: Float) {
+		val x = graphics.guiWidth() / 2
+		val y = graphics.guiHeight() / 2
+		val pitch = player.getViewXRot(partialTick)
+
+		// A small GUI scale or a large window has room to spare, and the middle is where the player looks.
+		val beside = max(SIDE, (graphics.guiHeight() * SIDE_PART).roundToInt())
+		radius = WHEEL_RADIUS * beside / SIDE
+		fun line(index: Int) = y - 38 + index * LINE
+
+		// Brighter for a moment after switching.
+		val right = x - beside
+		val bright = ((nameTicks - partialTick) / 10.0).coerceIn(0.0, 1.0)
+		rightAligned(graphics, font, modeName, right, line(0), faded(Colors.TEXT, 0.7 + 0.3 * bright))
+		if (numbers) {
+			rightAligned(graphics, font, "${speed.roundToInt()} m/s", right, line(1), turnColor(nextTurn ?: 0f))
+			rightAligned(graphics, font, "Y ${Mth.floor(player.y)}", right, line(2))
+			val aboveGround = rightAligned(graphics, font, height?.toString() ?: "-", right, line(3))
+			shaded(graphics) { color -> triangle(graphics, aboveGround - 7, line(3) + 2, 1, color) }
+			val trend = when (tops.trend) {
+				Tops.Trend.NONE -> Colors.TEXT
+				Tops.Trend.HIGHER -> Colors.GREEN_VIVID
+				Tops.Trend.LOWER -> Colors.RED_VIVID
+			}
+			val top = rightAligned(graphics, font, "${Mth.floor(tops.height)}", right, line(4), trend)
+			shaded(graphics, trend) { color ->
+				graphics.fill(top - 10, line(4), top - 3, line(4) + 1, color)
+				triangle(graphics, top - 7, line(4) + 2, 1, color)
+			}
+			time?.let { rightAligned(graphics, font, "$it", right, line(5), timeColor(it.seconds)) }
+		}
+
+		// The exact angle, where the ribbon has its pointer. It stays there when the ribbon is gone.
+		val scale = x + beside + 6
+		// The game counts down as positive, a graph would not.
+		graphics.text(font, String.format(Locale.ROOT, "%.2f°", -pitch).replace("-0.00", "0.00"), scale + BAND + 6, y - 3, Colors.TEXT)
+
+		var below = y + BELOW * beside / SIDE
+		val instruction = instruction(pitch)
+		if (instruction != null) {
+			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
+			val inside = pitch in shown
+			below = plate(graphics, font, instruction.name, x, below, inside, nextTurn) + 4
+			drawRibbon(graphics, font, scale, y, pitch, shown, inside)
+			drawNext(graphics, font, scale, y, pitch, shown)
+		}
+		alert?.let {
+			// In a small window the name of the held item is right there, and this is when one reaches for a firework.
+			val fits = below + 15 <= graphics.guiHeight() - HOTBAR
+			sign(graphics, font, it.text, x, if (fits) below else y - BELOW - 15, Colors.RED_DARK, Colors.RED)
+		}
+		PathMarker.draw(graphics, partialTick)
+	}
+
+	/** Returns where the text begins. */
+	private fun rightAligned(graphics: GuiGraphicsExtractor, font: Font, text: String, right: Int, y: Int, color: Int = Colors.TEXT): Int {
+		val left = right - font.width(text)
+		graphics.text(font, text, left, y, color)
+		return left
+	}
+
+	/** The instruction, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
+	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, inside: Boolean, turn: Float?): Int {
+		// One and a half times as large, or the nearest size at which the letters stay sharp.
+		val guiScale = Minecraft.getInstance().window.guiScale
+		val size = (guiScale * 1.5).roundToInt().toFloat() / guiScale
+		graphics.pose().pushMatrix()
+		graphics.pose().translate(x.toFloat(), top.toFloat())
+		graphics.pose().scale(size, size)
+		val width = sign(graphics, font, text, 0, 0, if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN)
+		if (turn != null) {
+			val left = -width / 2
+			graphics.fill(left, 17, left + width, 20, SHADOW)
+			graphics.fill(left + 1, 18, left + 1 + ((width - 2) * turn).roundToInt(), 19, turnColor(turn))
+		}
+		graphics.pose().popMatrix()
+		return top + ((if (turn == null) 15 else 20) * size).roundToInt()
+	}
+
+	/** A word on a dark sign with a light edge, to be readable against the sky and the ground. Returns its width. */
+	private fun sign(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, fill: Int, edge: Int): Int {
+		val width = font.width(text) - 1 + 12
+		val left = x - width / 2
+		graphics.fill(left + 1, y + 1, left + width - 1, y + 14, faded(fill, 0.85))
+		graphics.outline(left, y, width, 15, edge)
+		graphics.text(font, text, left + 6, y + 4, Colors.TEXT, false)
+		return width
+	}
+
+	private fun timeColor(seconds: Int): Int = when {
+		seconds < 30 -> Colors.RED_VIVID
+		seconds < 60 -> Colors.ORANGE_VIVID
+		seconds < 120 -> Colors.YELLOW_VIVID
+		else -> Colors.TEXT
+	}
+
+	/** White, then yellow, then orange as the next turn gets closer. */
+	private fun turnColor(turn: Float): Int = when {
+		turn >= NOW -> Colors.ORANGE_VIVID
+		turn >= SOON -> Colors.YELLOW_VIVID
+		else -> Colors.TEXT
+	}
+
+	/** Height of an angle on the ribbon, from its middle. It is a wheel seen from the side, so the ends turn away. */
+	private fun row(angle: Float, pitch: Float): Double =
+		radius * sin(((angle - pitch) * TURN_PER_DEGREE).coerceIn(-PI / 2, PI / 2))
+
+	/** Where an angle lies: 0 on the ribbon, -1 above it and 1 below it. */
+	private fun side(range: ClosedFloatingPointRange<Float>, pitch: Float): Int = when {
+		range.endInclusive < pitch - REACH -> -1
+		range.start > pitch + REACH -> 1
+		else -> 0
+	}
+
+	/** The range and a few faint ticks, fading out at the top and bottom, and the middle of the range as a number. */
+	private fun drawRibbon(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>, inside: Boolean) {
+		val fill = if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK
+		val edge = if (inside) Colors.GREEN else Colors.MAIN
+		val marked = (-radius until radius).associateWith { asin((it + 0.5) / radius) }
+			.filter { (_, turn) -> (pitch + turn / TURN_PER_DEGREE).toFloat() in range }
+		for ((row, turn) in marked) {
+			val visible = 0.9 * cos(turn)
+			val end = row - 1 !in marked || row + 1 !in marked
+			graphics.fill(x, y + row, x + BAND, y + row + 1, faded(edge, visible))
+			if (!end) graphics.fill(x + 1, y + row, x + BAND - 1, y + row + 1, faded(fill, visible))
+		}
+
+		// Only there to show the ribbon moving, so they stay faint and off the range.
+		for (mark in -90..90 step 10) {
+			val turn = (mark - pitch) * TURN_PER_DEGREE
+			if (turn <= -PI / 2 || turn >= PI / 2 || mark.toFloat() in range.start - 1..range.endInclusive + 1) continue
+			val visible = 0.6 * cos(turn)
+			// Moved by parts of a pixel, or the ribbon would shake at every small turn.
+			graphics.pose().pushMatrix()
+			graphics.pose().translate(x.toFloat(), (y + radius * sin(turn)).toFloat())
+			graphics.fill(1, 1, TICK + 1, 2, faded(SHADOW, visible))
+			graphics.fill(0, 0, TICK, 1, faded(Colors.TEXT, visible))
+			graphics.pose().popMatrix()
+		}
+
+		val side = side(range, pitch)
+		if (side == 0) {
+			angle(graphics, font, range, x, y + row(middle(range), pitch), y, Colors.TEXT)
+		} else {
+			// Too far away to be on the ribbon: which way to look.
+			val tip = y + side * (radius + 11)
+			shaded(graphics, Colors.ORANGE_VIVID) { color -> triangle(graphics, x + BAND / 2, tip, -side, color, 6) }
+			angle(graphics, font, range, x, (tip - side * 3).toDouble(), y, Colors.ORANGE_VIVID)
+		}
+
+		// The pointer, on the side of the crosshair.
+		shaded(graphics) { color -> for (column in 0..3) graphics.fill(x - 3 - column, y - column, x - 2 - column, y + column + 1, color) }
+	}
+
+	private fun middle(range: ClosedFloatingPointRange<Float>) = (range.start + range.endInclusive) / 2
+
+	/** The middle of a range as a number beside it, unless the player's own angle in the middle of the ribbon is in the way. */
+	private fun angle(graphics: GuiGraphicsExtractor, font: Font, range: ClosedFloatingPointRange<Float>, x: Int, at: Double, y: Int, color: Int) {
+		if (abs(at - y) < 10) return
+		graphics.pose().pushMatrix()
+		graphics.pose().translate((x + BAND + 6).toFloat(), (at - 3).toFloat())
+		graphics.text(font, "${-middle(range).roundToInt()}°", 0, 0, color)
+		graphics.pose().popMatrix()
+	}
+
+	/**
+	 * Where the range goes at the next turn, coming up as the turn gets closer: a white outline, or a
+	 * white arrow when it is not on the ribbon yet.
+	 */
+	private fun drawNext(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>) {
+		val turn = nextTurn ?: return
+		val next = guide.next ?: return
+		val strength = 0.9 * ((turn - 0.5) / 0.3).coerceIn(0.0, 1.0)
+		// Below this the game draws text as if it were solid.
+		if (strength < 0.05) return
+
+		val top = row(next.start, pitch).roundToInt()
+		val bottom = row(next.endInclusive, pitch).roundToInt()
+		if (bottom - top >= SMALLEST_OUTLINE) {
+			shaded(graphics, Colors.TEXT, strength) { color -> graphics.outline(x, y + top, BAND, bottom - top, color) }
+			val at = row(middle(next), pitch)
+			if (abs(at - row(middle(range), pitch)) >= 10) angle(graphics, font, next, x, y + at, y, faded(Colors.TEXT, strength))
+			return
+		}
+		// The orange arrow is about now, so it goes first.
+		if (side(range, pitch) != 0) return
+		val side = if (next.start > pitch) 1 else -1
+		val tip = y + side * (radius + 10)
+		shaded(graphics, Colors.TEXT, strength) { color -> triangle(graphics, x + BAND / 2, tip, -side, color, 5) }
+		angle(graphics, font, next, x, (tip - side * 2).toDouble(), y, faded(Colors.TEXT, strength))
+	}
+
+	private const val TICKS_PER_SECOND = 20
+	private const val NAME_TICKS = 40
+
+	/** Degrees per tick. */
+	private const val SLIDE = 12f
+
+	/** In pixels. A flatter outline at the edge of the wheel says nothing. */
+	private const val SMALLEST_OUTLINE = 8
+
+	/** From these parts of the way on, the turn is getting close, and about to come. */
+	private const val SOON = 0.7f
+	private const val NOW = 0.85f
+
+	/** Degrees beside the range that still count as holding it. */
+	private const val NEAR = 5f
+
+	/** In blocks. A dive goes about this far. */
+	private const val LOOK_AHEAD = 160
+	private const val STEP = 8
+
+	/** From the crosshair to what is beside it: this part of the height of the screen, but never closer than [SIDE]. */
+	private const val SIDE_PART = 0.12
+	private const val SIDE = 44
+
+	/** From the crosshair down to the instruction, and the size of the ribbon, when things are [SIDE] away. They grow along. */
+	private const val BELOW = 30
+	private const val WHEEL_RADIUS = 48
+
+	/** From the bottom of the screen up to the name of the held item, with everything under it. */
+	const val HOTBAR = 60
+
+	/** From one number to the next. */
+	private const val LINE = 14
+
+	/** Width of the marked range. */
+	private const val BAND = 12
+	private const val TICK = 5
+
+	/** How much of the wheel a degree takes, in radians. In the middle it comes to 2 pixels or more. */
+	private const val TURN_PER_DEGREE = 2.0 / WHEEL_RADIUS
+
+	/** How many degrees up and down the ribbon shows. The last few are too faint to count. */
+	private const val REACH = PI / 2 / TURN_PER_DEGREE - 4
+}

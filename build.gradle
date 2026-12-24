@@ -13,9 +13,9 @@ repositories {
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
 	maven {
-		name = 'Meteor'
-		url = 'https://maven.meteordev.org/snapshots'
-		content { includeGroup 'meteordevelopment' }
+		name = 'TerraformersMC'
+		url = 'https://maven.terraformersmc.com/releases'
+		content { includeGroup 'com.terraformersmc' }
 	}
 }
 
@@ -50,6 +50,13 @@ fabricApi {
 	}
 }
 
+loom.runs.named('clientGameTest') {
+	// ./gradlew runClientGameTest -Ponly=elytra: one test instead of all. See Helpers.kt.
+	if (project.hasProperty('only')) {
+		vmArg "-Dwisp.only=${project.property('only')}"
+	}
+}
+
 dependencies {
 	// To change the versions see the gradle.properties file
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -59,12 +66,9 @@ dependencies {
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	implementation "net.fabricmc:fabric-language-kotlin:${project.fabric_kotlin_version}"
 
-	// Meteor Client in the dev client only; toggle with dev_meteor in gradle.properties.
-	if (project.dev_meteor.toBoolean()) {
-		localRuntime("meteordevelopment:meteor-client:${project.minecraft_version}-SNAPSHOT") {
-			transitive = false
-		}
-	}
+	// For the settings button in Mod Menu. Compiled against, not bundled: Wisp works without it.
+	compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+	localRuntime("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
 }
 
 processResources {

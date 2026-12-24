@@ -1,5 +1,6 @@
 package net.jerryxf.wisp.client.render
 
+import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.core.BlockPos
 
 /** Highlights a hand-picked set of block positions. Only touched from the client thread. */
@@ -7,6 +8,7 @@ object BlockMarks : FrameListener {
 	private val marks = LinkedHashSet<BlockPos>()
 	private val color = Draw.rgb(0xAA55FF)
 
+	var enabled = true
 	var throughWalls = true
 
 	val count: Int get() = marks.size
@@ -20,6 +22,7 @@ object BlockMarks : FrameListener {
 	fun clear(): Int = marks.size.also { marks.clear() }
 
 	override fun onFrame(frame: FrameContext) {
+		if (!enabled || !MasterSwitch.allowsSafe) return
 		for (pos in marks) Draw.block(pos, color, fillAlpha = 0.2f, throughWalls = throughWalls)
 	}
 }
