@@ -167,7 +167,7 @@ object ElytraHud {
 
 	fun register() {
 		ClientTickEvents.END_CLIENT_TICK.register(::tick)
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra"), GuardedElement("Elytra guide") { graphics, delta ->
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra"), GuardedElement("Elytra flight directors") { graphics, delta ->
 			val minecraft = Minecraft.getInstance()
 			val player = minecraft.player
 			if (gliding && player != null && !HudLayout.isOpen) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))

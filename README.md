@@ -78,7 +78,7 @@ you send, `←` one you receive.
 - Everything on hold is released when Packet control goes off or may not run anymore.
 - The server kicks you when `keep_alive` is on hold for about 15 seconds.
 
-## Elytra guide
+## Elytra flight directors
 
 While gliding, your speed, `Y`, height above the ground (`▲`) and the top of your latest climb (`▲`
 with a line on top) are left of the hotbar. The top is green when it beats the one before, red when
@@ -99,7 +99,7 @@ The numbers move up while the offhand slot is there.
 The instruction is below the crosshair, where the ribbon ends. The bar under it fills up until the next turn. Closer to it the bar and your speed turn
 yellow, then orange, and a white outline or arrow shows where the band goes next.
 
-The mode is shown above the numbers, each in its own color. Sneak in the air to go to the next one:
+Each mode is a flight director of its own. The mode is shown above the numbers, each in its own color, and all are next to each other in the menu. Sneak in the air to go to the next one:
 
 | Mode | What it does |
 |---|---|
@@ -231,7 +231,7 @@ Needs JDK 25. Open the folder in IntelliJ and let it import the Gradle project; 
 | `./gradlew build` | Build the jar into `build/libs/` |
 | `./gradlew runClient` | Start the dev client |
 | `./gradlew runClient -Paudit` | Start, apply every mixin of every mod, quit. Fails if an injection no longer matches |
-| `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, packets, the menu, the server list and the elytra guide, save screenshots in `build/run/clientGameTest/screenshots/` |
+| `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, packets, the menu, the server list and the elytra flight directors, save screenshots in `build/run/clientGameTest/screenshots/` |
 | `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health`, `layout` or `packets` for another one |
 | `./gradlew runClientGameTest -Pbaritone=none` | Without Baritone, or with another build of it: `-Pbaritone=<path of the jar>` |
 | `./gradlew genSources` | Decompile Minecraft so IntelliJ can show and search its source |

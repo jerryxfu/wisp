@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.menu.SearchWords
 import net.jerryxf.wisp.client.menu.WispScreen
@@ -157,6 +158,12 @@ class WispClientGameTest : FabricClientGameTest {
 		context.click("Entity boxes")
 		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
 		context.liveScreenshot("wisp-menu-singleplayer")
+		context.click("Expand")
+		context.click("Glide")
+		check(ElytraHud.mode == ElytraHud.Mode.GLIDE) { "clicking a mode did not choose it" }
+		context.liveScreenshot("wisp-menu-modes")
+		context.click("Height")
+		context.click("Collapse")
 		context.input.setCursorPos(427.0, 400.0) // over the list
 		context.input.scroll(-20.0)
 		context.waitTicks(2)

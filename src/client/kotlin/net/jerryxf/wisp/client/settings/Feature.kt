@@ -125,15 +125,15 @@ class Feature(
 /** Every feature, in menu order. Adding one here gives it a row in the menu and a place in the settings file. */
 object Features {
 	val elytraGuide = Feature(
-		"elytra_guide", "Elytra guide", "Shows where to look to gain height or glide far.",
+		"elytra_guide", "Elytra flight directors", "Shows where to look to gain height or glide far.",
 		needsPermission = false, ElytraHud::enabled,
 		listOf(
 			Option.Choice(
 				"mode", "Mode", ElytraHud.Mode.entries.map { it.label },
 				get = { ElytraHud.mode.ordinal }, set = { ElytraHud.mode = ElytraHud.Mode.entries[it] },
 			),
-			Option.Switch("sneak_switches", "Sneak in the air switches it", ElytraHud::sneakSwitches),
-			Option.Switch("numbers", "Speed, heights and time left", ElytraHud::numbers),
+			Option.Switch("sneak_switches", "Sneak in the air to cycle between modes.", ElytraHud::sneakSwitches),
+			Option.Switch("numbers", "Display speed, heights, and elytra time left.", ElytraHud::numbers),
 			Option.Switch("wear_sign", "Alert when the elytra is almost worn out", ElytraHud::wearSign),
 			Option.Switch("path_marker", "Flight path marker", PathMarker::enabled),
 		),

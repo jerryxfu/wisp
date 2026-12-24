@@ -64,6 +64,9 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 	/** The control that stays bright in a [Shade.DARK] row. */
 	protected open val bright: AbstractWidget? get() = null
 
+	/** Between two controls. */
+	protected open val gap: Int get() = 6
+
 	/** The height the middle of the controls is at. */
 	protected open val controlsMiddle: Int get() = contentYMiddle
 
@@ -85,7 +88,7 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 			control.x = right
 			control.y = controlsMiddle - control.height / 2
 			if (control !== bright) control.extractRenderState(graphics, mouseX, mouseY, a)
-			right -= 6
+			right -= gap
 		}
 		extractText(graphics, contentX + 4 + indent, right)
 
@@ -174,18 +177,26 @@ internal class GroupRow(private val group: SettingGroup, context: RowContext) :
 }
 
 /** One option of an unfolded feature. */
-internal class OptionRow(private val option: Option, private val context: RowContext) : Row(12, listOf(control(option))) {
+internal class OptionRow(private val option: Option, private val context: RowContext) : Row(12, controls(option)) {
 	override val wantedHeight = 21
 	override val shade get() = Shade.LIGHT
+	override val gap get() = if (option is Option.Choice) 1 else super.gap
 
 	override fun apply() {
-		(children().single() as? LineBox)?.apply()
+		(children().singleOrNull() as? LineBox)?.apply()
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, right - left), left, contentYMiddle - 4, Colors.TEXT_MUTED)
 	}
 }
+
+/** A feature has few choices, so they are all next to each other. */
+private fun controls(option: Option): List<AbstractWidget> =
+	if (option !is Option.Choice) listOf(control(option))
+	else option.labels.mapIndexed { index, label ->
+		SegmentButton({ label }, SegmentButton.widthFor(label, 6), CONTROL_HEIGHT, chosen = { option.get() == index }) { option.set(index) }
+	}
 
 private fun control(option: Option): AbstractWidget = when (option) {
 	is Option.Switch -> SwitchButton(option)
