@@ -1,6 +1,7 @@
 package net.jerryxf.wisp.client.net
 
 import io.netty.channel.ChannelFutureListener
+import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.network.Connection
 import net.minecraft.network.ConnectionProtocol
@@ -58,6 +59,7 @@ object PacketTap {
 			PacketLog.record(packet, PacketAction.PASSED)
 			return false
 		}
+		ServerHealth.onReceive(packet, heldMs = delayOr0(PacketDelay.inboundMs))
 		if (controlling && PacketFilter.shouldDrop(packet.type().toString())) {
 			PacketLog.record(packet, PacketAction.DROPPED)
 			return true

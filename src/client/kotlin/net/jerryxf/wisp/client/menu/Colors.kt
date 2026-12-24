@@ -7,6 +7,7 @@ internal object Colors {
 	const val GREEN = 0xFFA2D2AB.toInt()
 	const val GREEN_DARK = 0xFF426F4C.toInt()
 	const val ORANGE = 0xFFF0B68F.toInt()
+	const val ORANGE_DARK = 0xFF955B3A.toInt()
 	const val YELLOW_VIVID = 0xFFF0CF4C.toInt()
 	const val ORANGE_VIVID = 0xFFED8641.toInt()
 	const val RED = 0xFFEA9794.toInt()

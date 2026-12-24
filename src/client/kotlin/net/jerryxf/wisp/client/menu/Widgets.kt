@@ -19,6 +19,9 @@ import kotlin.math.roundToInt
 
 internal const val CONTROL_WIDTH = 140
 
+/** For a number or a color. */
+internal const val SHORT_CONTROL_WIDTH = 80
+
 /** Odd, because letters are 7 pixels tall: 5 above and 5 below. */
 internal const val CONTROL_HEIGHT = 17
 
@@ -134,14 +137,38 @@ internal class ModeButton(private val mode: MasterSwitch.Mode, width: Int) :
 	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
 }
 
+/** Shows a color, in front of the text box it is typed in. */
+internal class Swatch(private val color: () -> Int) : AbstractWidget(0, 0, CONTROL_HEIGHT, CONTROL_HEIGHT, Component.empty()) {
+	init {
+		active = false
+	}
+
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		graphics.fill(x, y, right, bottom, color())
+		graphics.outline(x, y, width, height, Colors.CONTROL_BORDER)
+	}
+
+	override fun updateWidgetNarration(output: NarrationElementOutput) {}
+}
+
 internal class OptionSlider(private val option: Option.Slider) :
 	AbstractSliderButton(0, 0, CONTROL_WIDTH, CONTROL_HEIGHT, Component.empty(), fraction(option)) {
+
+	/** The option's value when the handle was last put in its place. */
+	private var shown = option.get()
 
 	init {
 		updateMessage()
 	}
 
 	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		// Something else changed it.
+		if (option.get() != shown) {
+			shown = option.get()
+			value = fraction(option)
+			updateMessage()
+		}
+
 		graphics.fill(x + 1, y + 1, right - 1, bottom - 1, Colors.CONTROL)
 		// The part up to the handle is filled. The handle is where vanilla puts it, so dragging still fits.
 		val handle = x + (value * (width - HANDLE_WIDTH)).toInt()
@@ -153,34 +180,37 @@ internal class OptionSlider(private val option: Option.Slider) :
 	}
 
 	override fun updateMessage() {
-		message = Component.literal("${option.property.get()} ${option.unit}")
+		message = Component.literal("${option.get()} ${option.unit}")
 	}
 
 	override fun applyValue() {
 		val range = option.range
 		val exact = range.first + value * (range.last - range.first)
-		option.property.set(((exact / option.step).roundToInt() * option.step).coerceIn(range))
+		option.set(((exact / option.step).roundToInt() * option.step).coerceIn(range))
+		shown = option.get()
 	}
 
 	private companion object {
 		// A command can set more than the slider spans; it then simply sits at the end.
 		fun fraction(option: Option.Slider): Double =
-			((option.property.get() - option.range.first).toDouble() / (option.range.last - option.range.first)).coerceIn(0.0, 1.0)
+			((option.get() - option.range.first).toDouble() / (option.range.last - option.range.first)).coerceIn(0.0, 1.0)
 	}
 }
 
 /**
- * Edits an [Option.Words]. The text is applied on Enter or when the field is left, never while
- * typing: a half-typed packet name matches far more packets than the finished one.
+ * Edits an [Option.Line]. The text is applied on Enter or when the field is left, never while typing:
+ * a half-typed packet name matches far more packets than the finished one. It is orange until it is
+ * applied, and red when it was refused.
  */
-internal class WordsBox(private val option: Option.Words) :
-	EditBox(Minecraft.getInstance().font, CONTROL_WIDTH, CONTROL_HEIGHT, Component.literal(option.name)) {
+internal class LineBox(private val option: Option.Line, width: Int) :
+	EditBox(Minecraft.getInstance().font, width, CONTROL_HEIGHT, Component.literal(option.name)) {
 
 	/** What the box held when it was last in step with the option. Only text typed since then is applied. */
 	private var applied = option.text
 
 	init {
-		setMaxLength(1024)
+		// A longer list would be cut off, and then saved like that.
+		setMaxLength(Int.MAX_VALUE)
 		value = applied
 		setHint(Component.literal("none").withStyle(DEFAULT_HINT_STYLE))
 		setResponder { setTextColor(if (it == applied) DEFAULT_TEXT_COLOR else Colors.ORANGE) }
@@ -188,9 +218,19 @@ internal class WordsBox(private val option: Option.Words) :
 
 	fun apply() {
 		if (value == applied) return
-		option.text = value
+		if (option.accept(value)) refresh() else setTextColor(Colors.RED)
+	}
+
+	/** Shows the option's value and forgets what was typed. */
+	fun refresh() {
 		applied = option.text
 		value = applied
+	}
+
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		// Something else changed it. Not while typing, that would take the text away.
+		if (value == applied && option.text != applied) refresh()
+		super.extractWidgetRenderState(graphics, mouseX, mouseY, a)
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {

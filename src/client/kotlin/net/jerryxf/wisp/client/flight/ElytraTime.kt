@@ -9,7 +9,7 @@ import net.minecraft.world.item.enchantment.Enchantments
 import java.util.Locale
 
 /** How long the elytra a player wears still carries them. */
-class ElytraTime private constructor(val seconds: Int, private val exact: Boolean) {
+class ElytraTime(val seconds: Int, private val exact: Boolean) {
 	/** `7:11`, or `~28:44` when it depends on luck. */
 	override fun toString(): String {
 		val time = if (seconds >= 3600) "%d:%02d:%02d".format(Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)

@@ -10,7 +10,7 @@ object MasterSwitch {
 		AUTO("auto", "Auto", "Safe features run everywhere. The rest runs in singleplayer and on listed servers."),
 		SAFE_ONLY("safe", "Safe only", "Only safe features run, also on listed servers."),
 		ALL_ON("on", "All on", "Every feature may run, also on servers that are not listed. Goes back to Auto when you leave."),
-		ALL_OFF("off", "All off", "Nothing runs."),
+		ALL_OFF("off", "All off", "No feature runs."),
 	}
 
 	@Volatile

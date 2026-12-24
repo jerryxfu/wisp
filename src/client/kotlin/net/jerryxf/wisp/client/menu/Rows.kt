@@ -1,5 +1,7 @@
 package net.jerryxf.wisp.client.menu
 
+import net.jerryxf.wisp.client.baritone.BaritoneSetting
+import net.jerryxf.wisp.client.baritone.SettingGroup
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.Option
@@ -9,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.ContainerObjectSelectionList
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.events.GuiEventListener
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
@@ -61,6 +64,12 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 	/** The control that stays bright in a [Shade.DARK] row. */
 	protected open val bright: AbstractWidget? get() = null
 
+	/** The height the middle of the controls is at. */
+	protected open val controlsMiddle: Int get() = contentYMiddle
+
+	/** Applies text that was typed but not confirmed. Called when the menu closes. */
+	open fun apply() {}
+
 	/** [right] is where the controls begin. */
 	protected abstract fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int)
 
@@ -74,7 +83,7 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 		for (control in controls.asReversed()) {
 			right -= control.width
 			control.x = right
-			control.y = contentYMiddle - control.height / 2
+			control.y = controlsMiddle - control.height / 2
 			if (control !== bright) control.extractRenderState(graphics, mouseX, mouseY, a)
 			right -= 6
 		}
@@ -85,39 +94,51 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 	}
 }
 
-/** What the rows need to know from the screen they are on. */
+/**
+ * What the rows need to know from the screen they are on. An `owner` is what unfolds: a [Feature] or
+ * a [SettingGroup].
+ */
 internal interface RowContext {
 	val words: SearchWords
-	fun isUnfolded(feature: Feature): Boolean
-	fun fold(feature: Feature, unfold: Boolean)
+	fun isUnfolded(owner: Any): Boolean
+	fun fold(owner: Any, unfold: Boolean)
 
 	/** While something is unfolded, the rest is dimmed. */
 	val anyUnfolded: Boolean
 }
 
-/** A feature: name, how many of its options are on, description, a button that unfolds the options, and its switch. */
-internal class FeatureRow private constructor(
-	private val feature: Feature, width: Int, private val context: RowContext, private val foldButton: FlatButton?,
-) : Row(0, listOfNotNull(foldButton, SwitchButton(feature.enabled, feature::allowed))) {
+/** A row that unfolds the ones that belong to it. Its button stays bright while something else is unfolded. */
+internal abstract class HeadRow(
+	private val owner: Any, protected val context: RowContext, private val foldButton: FlatButton?, others: List<AbstractWidget>,
+) : Row(0, listOfNotNull(foldButton) + others) {
 
-	constructor(feature: Feature, width: Int, context: RowContext) : this(feature, width, context, foldButton(feature, context))
-
-	// The controls take about 100 pixels and "Off here" 50 more.
-	private val description = font.splitter.splitLines(feature.description, width - 170, Style.EMPTY).map { it.string }
-
-	override val wantedHeight = 20 + description.size * 10
 	override val hasLine get() = true
 	override val bright get() = foldButton
 	override val shade
 		get() = when {
-			context.isUnfolded(feature) -> Shade.LIGHT
+			context.isUnfolded(owner) -> Shade.LIGHT
 			context.anyUnfolded -> Shade.DARK
 			else -> Shade.PLAIN
 		}
 
 	fun updateFoldButton() {
-		foldButton?.message = Component.literal(if (context.isUnfolded(feature)) "Collapse" else "Expand")
+		foldButton?.message = Component.literal(if (context.isUnfolded(owner)) "Collapse" else "Expand")
 	}
+
+	protected companion object {
+		fun foldButton(owner: Any, context: RowContext) = FlatButton("", 54) { context.fold(owner, !context.isUnfolded(owner)) }
+	}
+}
+
+/** A feature: name, how many of its options are on, description, a button that unfolds the options, and its switch. */
+internal class FeatureRow(private val feature: Feature, width: Int, context: RowContext) : HeadRow(
+	feature, context, if (feature.options.isEmpty()) null else foldButton(feature, context),
+	listOf(SwitchButton(feature.enabled, feature::allowed)),
+) {
+	// The controls take about 100 pixels and "Off here" 50 more.
+	private val description = font.splitter.splitLines(feature.description, width - 170, Style.EMPTY).map { it.string }
+
+	override val wantedHeight = 20 + description.size * 10
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		val top = contentYMiddle - (10 + description.size * 10) / 2
@@ -134,12 +155,21 @@ internal class FeatureRow private constructor(
 			graphics.text(font, tag, right - font.width(tag), contentYMiddle - 4, Colors.ORANGE)
 		}
 	}
+}
 
-	private companion object {
-		fun foldButton(feature: Feature, context: RowContext): FlatButton? {
-			if (feature.options.isEmpty()) return null
-			return FlatButton("", 54) { context.fold(feature, !context.isUnfolded(feature)) }
-		}
+/** A group of Baritone's settings: name, how many there are, and how many are not at their default. */
+internal class GroupRow(private val group: SettingGroup, context: RowContext) :
+	HeadRow(group, context, foldButton(group, context), emptyList()) {
+
+	override val wantedHeight = 25
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		val y = contentYMiddle - 4
+		context.words.draw(graphics, font, group.name, left, y, Colors.TEXT)
+		val count = "(${group.settings.size})"
+		val countLeft = left + font.width(group.name) + 5
+		graphics.text(font, count, countLeft, y, Colors.TEXT_MUTED)
+		if (group.changed > 0) graphics.text(font, "${group.changed} changed", countLeft + font.width(count) + 5, y, Colors.MAIN)
 	}
 }
 
@@ -148,22 +178,83 @@ internal class OptionRow(private val option: Option, private val context: RowCon
 	override val wantedHeight = 21
 	override val shade get() = Shade.LIGHT
 
-	/** Applies text that was typed but not confirmed. Called when the menu closes. */
-	fun apply() {
-		(children().single() as? WordsBox)?.apply()
+	override fun apply() {
+		(children().single() as? LineBox)?.apply()
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, right - left), left, contentYMiddle - 4, Colors.TEXT_MUTED)
 	}
+}
+
+private fun control(option: Option): AbstractWidget = when (option) {
+	is Option.Switch -> SwitchButton(option)
+	is Option.Slider -> OptionSlider(option)
+	is Option.Choice -> ChoiceButton(option)
+	is Option.Words -> LineBox(option, CONTROL_WIDTH)
+	is Option.Text -> LineBox(option, if (option.isLong) CONTROL_WIDTH else SHORT_CONTROL_WIDTH)
+}
+
+/**
+ * One of Baritone's settings. While it is not at its default, its name is in the main color and a
+ * button puts it back. When the window is too small for the name, the controls go below it.
+ */
+internal class SettingRow private constructor(
+	private val setting: BaritoneSetting, width: Int, private val context: RowContext,
+	private val control: AbstractWidget, private val reset: FlatButton, private val swatch: Swatch?,
+) : Row(INDENT, listOfNotNull(reset, swatch, control)) {
+
+	constructor(setting: BaritoneSetting, width: Int, context: RowContext) : this(setting, width, context, control(setting.option))
+
+	private constructor(setting: BaritoneSetting, width: Int, context: RowContext, control: AbstractWidget) : this(
+		setting, width, context, control,
+		FlatButton("Reset", 40) {
+			setting.reset()
+			// Leaving the text box would otherwise apply what was typed in it.
+			(control as? LineBox)?.refresh()
+		},
+		setting.color?.let(::Swatch),
+	)
+
+	private val name = setting.option.name
+	private val ownName = setting.option.key.takeIf { it != name }
+
+	// Also counts the button while it is hidden, so that the text does not move when it appears.
+	private val room = width - INDENT - 12 - children().sumOf { it.width + 6 }
+	private val oneLine = ownName == null || font.width(name) + GAP + font.width(ownName) <= room
+	private val controlsBelow = maxOf(font.width(name), font.width(ownName.orEmpty())) > room
+	private val textHeight = if (oneLine) 10 else 20
+
+	override val wantedHeight = if (controlsBelow) 11 + textHeight + CONTROL_HEIGHT else 11 + textHeight
+	override val shade get() = Shade.LIGHT
+	override val controlsMiddle get() = if (controlsBelow) y + height - 4 - CONTROL_HEIGHT / 2 else contentYMiddle
+
+	init {
+		reset.visible = setting.isChanged()
+		reset.setTooltip(Tooltip.create(Component.literal("Back to ${setting.default.ifEmpty { "none" }}")))
+	}
+
+	override fun apply() {
+		(control as? LineBox)?.apply()
+	}
+
+	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+		reset.visible = setting.isChanged()
+		super.extractContent(graphics, mouseX, mouseY, hovered, a)
+	}
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		val top = if (controlsBelow) y + 5 else contentYMiddle - textHeight / 2 + 1
+		context.words.draw(graphics, font, name, left, top, if (setting.isChanged()) Colors.MAIN else Colors.TEXT)
+		if (ownName != null) {
+			if (oneLine) context.words.draw(graphics, font, ownName, left + font.width(name) + GAP, top, Colors.TEXT_MUTED)
+			else context.words.draw(graphics, font, ownName, left, top + 10, Colors.TEXT_MUTED)
+		}
+	}
 
 	private companion object {
-		fun control(option: Option): AbstractWidget = when (option) {
-			is Option.Switch -> SwitchButton(option)
-			is Option.Slider -> OptionSlider(option)
-			is Option.Choice -> ChoiceButton(option)
-			is Option.Words -> WordsBox(option)
-		}
+		const val INDENT = 12
+		const val GAP = 6
 	}
 }
 

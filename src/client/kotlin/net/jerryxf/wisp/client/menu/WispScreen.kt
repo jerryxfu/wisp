@@ -2,12 +2,16 @@ package net.jerryxf.wisp.client.menu
 
 import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.baritone.Baritone
+import net.jerryxf.wisp.client.baritone.SettingGroup
+import net.jerryxf.wisp.client.hud.LayoutScreen
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.MasterSwitch.Mode
+import net.jerryxf.wisp.client.settings.Option
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.ServerAccess.Place
 import net.jerryxf.wisp.client.settings.SettingsFile
@@ -22,27 +26,33 @@ import kotlin.math.min
 
 /**
  * Wisp's menu. The banner on top holds what counts for the whole mod: where the player is and the
- * [MasterSwitch]. Below it are the pages on the left and the open page's rows on the right.
+ * [MasterSwitch], and when Baritone is there, a strip with its switch. Below it are the pages on the left and the open page's rows on the right.
  *
- * The feature rows are made from [Features], so a new feature shows up here by itself.
+ * The feature rows are made from [Features], so a new feature shows up here by itself. The page with
+ * Baritone's settings is only there when Baritone is.
  */
 class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")), RowContext {
-	private enum class Page(val label: String) { FEATURES("Features"), SERVERS("Servers") }
+	private enum class Page(val label: String) { FEATURES("Features"), SERVERS("Servers"), BARITONE("Baritone") }
 
 	// Kept in fields because resizing the window builds all widgets again.
 	private var page = Page.FEATURES
-	private val unfolded = HashSet<Feature>()
+	private val unfolded = HashSet<Any>().also { set -> Baritone.groups.firstOrNull()?.let(set::add) }
 	private var search: EditBox? = null
 
-	/** A search unfolds features by itself. This is what the player folded or unfolded since it was typed. */
-	private val foldedInSearch = HashMap<Feature, Boolean>()
+	/** A search unfolds by itself. This is what the player folded or unfolded since it was typed. */
+	private val foldedInSearch = HashMap<Any, Boolean>()
 
 	override var words = SearchWords("")
 		private set
 
-	private class Section(val feature: Feature, val head: FeatureRow, val options: List<OptionRow>)
+	/** What unfolds, with its rows. */
+	private class Section(val owner: Any, val head: HeadRow, val rows: List<Row>)
 
-	private var sections = emptyList<Section>()
+	private var features = emptyList<Section>()
+	private var groups = emptyList<Section>()
+
+	/** The ones in the list now. */
+	private var shown = emptyList<Section>()
 	private var foldButtons = emptyList<FlatButton>()
 	private lateinit var list: RowList
 	private lateinit var addServer: AddServerRow
@@ -54,24 +64,30 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private var left = 0
 	private var right = 0
 
+	private val hasBaritone = Baritone.groups.isNotEmpty()
+	private val bodyTop = BANNER_BOTTOM + 8 + if (hasBaritone) STRIP_HEIGHT + 1 else 0
+
 	override fun init() {
 		val content = min(width - 16, 520)
 		left = (width - content) / 2
 		right = left + content
 		addBanner()
 
-		Page.entries.forEachIndexed { index, entry ->
+		val pages = Page.entries.filter { it != Page.BARITONE || hasBaritone }
+		pages.forEachIndexed { index, entry ->
 			val count = {
 				when (entry) {
 					Page.FEATURES -> "(${Features.all.count { it.enabled.get() }}/${Features.all.size})"
 					Page.SERVERS -> "(${ServerAccess.servers.size})"
+					Page.BARITONE -> "(${Baritone.groups.sumOf { it.changed }})"
 				}
 			}
 			val button = PageButton(entry.label, count, { page == entry }) {
 				page = entry
 				refresh()
+				list.setScrollAmount(0.0)
 			}
-			button.setRectangle(SIDEBAR_WIDTH, 18, left, BODY_TOP + index * 20)
+			button.setRectangle(SIDEBAR_WIDTH, 18, left, bodyTop + index * 20)
 			addRenderableWidget(button)
 		}
 
@@ -80,10 +96,10 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			FlatButton("Expand all", 66) { foldAll(unfold = true) },
 			FlatButton("Collapse all", 74) { foldAll(unfold = false) },
 		)
-		foldButtons[0].setPosition(listLeft, BODY_TOP)
-		foldButtons[1].setPosition(listLeft + 70, BODY_TOP)
+		foldButtons[0].setPosition(listLeft, bodyTop)
+		foldButtons[1].setPosition(listLeft + 70, bodyTop)
 		foldButtons.forEach(::addRenderableWidget)
-		search = EditBox(font, right - 120, BODY_TOP, 120, CONTROL_HEIGHT, search, Component.literal("Search")).also {
+		search = EditBox(font, right - 120, bodyTop, 120, CONTROL_HEIGHT, search, Component.literal("Search")).also {
 			it.setHint(Component.literal("Search").withStyle(EditBox.SEARCH_HINT_STYLE))
 			it.setResponder { typed ->
 				words = SearchWords(typed)
@@ -93,16 +109,20 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			addRenderableWidget(it)
 		}
 
-		val listTop = BODY_TOP + CONTROL_HEIGHT + 6
+		val listTop = bodyTop + CONTROL_HEIGHT + 6
 		list = addRenderableWidget(RowList(minecraft, right - listLeft, height - listTop - 8, listLeft, listTop))
-		sections = Features.all.map { feature ->
+		features = Features.all.map { feature ->
 			Section(feature, FeatureRow(feature, list.rowWidth, this), feature.options.map { OptionRow(it, this) })
+		}
+		groups = Baritone.groups.map { group ->
+			Section(group, GroupRow(group, this), group.settings.map { SettingRow(it, list.rowWidth, this) })
 		}
 		addServer = AddServerRow(list.rowWidth) {
 			ServerAccess.allow(it)
 			refresh()
 		}
 
+		addRenderableWidget(FlatButton("Edit layout", SIDEBAR_WIDTH, 19) { minecraft.gui.setScreen(LayoutScreen(this)) }).setPosition(left, height - 50)
 		addRenderableWidget(FlatButton("Done", SIDEBAR_WIDTH, 19) { onClose() }).setPosition(left, height - 27)
 		refresh()
 	}
@@ -120,44 +140,67 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		modes = ScreenRectangle(start - 1, BANNER_TOP + 5, right - 6 - start + 2, CONTROL_HEIGHT + 2)
 		listServer = addRenderableWidget(FlatButton("", modes.width()) { toggleThisServer() })
 		listServer.setPosition(modes.left(), modes.bottom() + 3)
+		if (hasBaritone) {
+			val switch = addRenderableWidget(SwitchButton(Option.Switch("baritone", "Baritone may run", Baritone::enabled)))
+			switch.setPosition(right - 6 - switch.width, BANNER_BOTTOM + 1 + (STRIP_HEIGHT - switch.height) / 2)
+		}
 	}
 
-	override fun isUnfolded(feature: Feature): Boolean =
-		foldedInSearch[feature] ?: (feature in unfolded || feature.options.any { words.touch(it.name) })
+	override fun isUnfolded(owner: Any): Boolean = foldedInSearch[owner] ?: (owner in unfolded || isUnfoldedBySearch(owner))
 
-	override val anyUnfolded: Boolean get() = sections.any { isUnfolded(it.feature) }
+	private fun isUnfoldedBySearch(owner: Any): Boolean = when (owner) {
+		is Feature -> owner.options.any { words.touch(it.name) }
+		// A group is only in the list with what was found in it.
+		else -> !words.isEmpty
+	}
 
-	override fun fold(feature: Feature, unfold: Boolean) {
-		remember(feature, unfold)
+	override val anyUnfolded: Boolean get() = shown.any { isUnfolded(it.owner) }
+
+	override fun fold(owner: Any, unfold: Boolean) {
+		remember(owner, unfold)
 		refresh()
 	}
 
 	private fun foldAll(unfold: Boolean) {
-		Features.all.filter { it.options.isNotEmpty() }.forEach { remember(it, unfold) }
+		val sections = if (page == Page.BARITONE) groups else features
+		sections.filter { it.rows.isNotEmpty() }.forEach { remember(it.owner, unfold) }
 		refresh()
 	}
 
-	private fun remember(feature: Feature, unfold: Boolean) {
-		if (!words.isEmpty) foldedInSearch[feature] = unfold
-		else if (unfold) unfolded.add(feature)
-		else unfolded.remove(feature)
+	private fun remember(owner: Any, unfold: Boolean) {
+		if (!words.isEmpty) foldedInSearch[owner] = unfold
+		else if (unfold) unfolded.add(owner)
+		else unfolded.remove(owner)
 	}
 
 	/** Puts the rows for the open page and the searched words in the list. */
 	private fun refresh() {
-		for (section in sections) section.head.updateFoldButton()
+		shown = when (page) {
+			Page.FEATURES -> features.filter { matches(it.owner as Feature) }
+			Page.SERVERS -> emptyList()
+			Page.BARITONE -> groups.mapNotNull(::found)
+		}
+		for (section in shown) section.head.updateFoldButton()
 		list.show(
-			when (page) {
-				Page.FEATURES -> sections
-					.filter { words.match(listOf(it.feature.name, it.feature.description) + it.feature.options.map { option -> option.name }) }
-					.flatMap { if (isUnfolded(it.feature)) listOf(it.head) + it.options else listOf(it.head) }
-					.ifEmpty { listOf(NoteRow("No match.", list.rowWidth)) }
-
-				Page.SERVERS -> listOf(addServer) + serverRows()
-			}
+			if (page == Page.SERVERS) listOf(addServer) + serverRows()
+			else shown.flatMap { if (isUnfolded(it.owner)) listOf(it.head) + it.rows else listOf(it.head) }
+				.ifEmpty { listOf(NoteRow("No match.", list.rowWidth)) }
 		)
-		foldButtons.forEach { it.visible = page == Page.FEATURES }
+		foldButtons.forEach { it.visible = page != Page.SERVERS }
 		updateListServer()
+	}
+
+	private fun matches(feature: Feature): Boolean =
+		words.match(listOf(feature.name, feature.description) + feature.options.map { it.name })
+
+	/** The group with only the settings that match. Unlike a feature it can be too long to show whole. */
+	private fun found(section: Section): Section? {
+		val group = section.owner as SettingGroup
+		val rows = section.rows.filterIndexed { index, _ ->
+			val option = group.settings[index].option
+			words.match(listOf(group.name, option.name, option.key))
+		}
+		return if (rows.isEmpty()) null else Section(group, section.head, rows)
 	}
 
 	private fun serverRows(): List<Row> {
@@ -185,7 +228,10 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		refresh()
 	}
 
-	override fun tick() = updateListServer()
+	override fun tick() {
+		updateListServer()
+		Baritone.saveIfChanged()
+	}
 
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
 		graphics.pose().pushMatrix()
@@ -199,6 +245,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		graphics.text(font, now, right - font.width(now), 15, Colors.TEXT_MUTED)
 
 		extractBanner(graphics)
+		if (hasBaritone) extractStrip(graphics)
 		super.extractRenderState(graphics, mouseX, mouseY, a)
 	}
 
@@ -213,7 +260,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		}
 		val restricted = Features.all.filter { it.needsPermission }.joinToString(", ") { it.name }
 		val (detail, color) = when {
-			MasterSwitch.mode == Mode.ALL_OFF -> "Nothing runs." to Colors.GRAY
+			MasterSwitch.mode == Mode.ALL_OFF -> "No feature runs." to Colors.GRAY
 			MasterSwitch.mode == Mode.ALL_ON && !ServerAccess.trusted -> "Everything may run, until you leave." to Colors.RED
 			MasterSwitch.allowsRestricted -> "Everything may run." to Colors.GREEN
 			MasterSwitch.mode == Mode.AUTO && ServerAccess.place == Place.NOWHERE -> "Only in singleplayer and on listed servers: $restricted" to Colors.GRAY
@@ -232,10 +279,21 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		}
 	}
 
+	/** Baritone's own switch, apart from the banner because neither the master switch nor the server list counts for it. */
+	private fun extractStrip(graphics: GuiGraphicsExtractor) {
+		val top = BANNER_BOTTOM + 1
+		graphics.fill(left, top, right, top + STRIP_HEIGHT, Colors.PANEL)
+		graphics.fill(left, top, left + 2, top + STRIP_HEIGHT, if (Baritone.enabled) Colors.MAIN else Colors.GRAY)
+		val name = "Baritone"
+		graphics.text(font, name, left + 8, top + 6, Colors.TEXT)
+		graphics.text(font, if (Baritone.enabled) "May run on every server." else "Stopped until you switch it on.", left + 14 + font.width(name), top + 6, Colors.TEXT_MUTED)
+	}
+
 	/** Also runs when something else replaces the screen, such as being disconnected. */
 	override fun removed() {
-		for (section in sections) section.options.forEach(OptionRow::apply)
+		for (section in features + groups) section.rows.forEach(Row::apply)
 		SettingsFile.saveIfChanged()
+		Baritone.saveIfChanged()
 	}
 
 	override fun onClose() = minecraft.gui.setScreen(parent)
@@ -243,7 +301,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private companion object {
 		const val BANNER_TOP = 28
 		const val BANNER_BOTTOM = 76
-		const val BODY_TOP = 84
+		const val STRIP_HEIGHT = 20
 		const val SIDEBAR_WIDTH = 90
 
 		val VERSIONS: String = FabricLoader.getInstance().getModContainer(Wisp.MOD_ID).orElseThrow().metadata.version.friendlyString

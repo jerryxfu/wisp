@@ -5,11 +5,21 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
+import net.jerryxf.wisp.client.hud.GuardedElement
+import net.jerryxf.wisp.client.hud.HudLayout
+import net.jerryxf.wisp.client.hud.HudPart
+import net.jerryxf.wisp.client.hud.SHADOW
+import net.jerryxf.wisp.client.hud.faded
+import net.jerryxf.wisp.client.hud.lineUp
+import net.jerryxf.wisp.client.hud.shaded
+import net.jerryxf.wisp.client.hud.sign
+import net.jerryxf.wisp.client.hud.triangle
 import net.jerryxf.wisp.client.menu.Colors
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.Direction
 import net.minecraft.util.Mth
@@ -22,6 +32,7 @@ import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -112,13 +123,42 @@ object ElytraHud {
 
 	private val hasTurns: Boolean get() = mode == Mode.HEIGHT || mode == Mode.SPEED
 
+	val numbersPart = HudPart(
+		"elytra_numbers", "Elytra numbers", isOn = { enabled },
+		size = { 48 to 5 * LINE + 7 },
+		home = { screenWidth, screenHeight, width, height -> screenWidth / 2 - beside(screenHeight) - width to screenHeight / 2 - height / 2 },
+		sample = { graphics, part ->
+			drawNumbers(graphics, Minecraft.getInstance().font, part, Mode.HEIGHT.label, 0.7, Numbers(30.0, 98, 159, 126, Tops.Trend.HIGHER, ElytraTime(378, exact = true)), 0f)
+		},
+	)
+
+	val anglePart = HudPart(
+		"elytra_angle", "Elytra angle", isOn = { enabled },
+		size = { screenHeight -> POINTER + BAND + 6 + Minecraft.getInstance().font.width("-90.00°") to 2 * radius(screenHeight) },
+		home = { screenWidth, screenHeight, _, height -> screenWidth / 2 + beside(screenHeight) to screenHeight / 2 - height / 2 },
+		sample = { graphics, part ->
+			val font = Minecraft.getInstance().font
+			drawPitch(graphics, font, part, 40f)
+			drawRibbon(graphics, font, part.left() + POINTER, part.top() + radius, 40f, 34f..46f, inside = true)
+		},
+	)
+
+	val instructionPart = HudPart(
+		"elytra_instruction", "Elytra instruction", isOn = { enabled },
+		size = { ((Minecraft.getInstance().font.width("DESCEND") + 11) * plateSize()).roundToInt() to (20 * plateSize()).roundToInt() },
+		home = { screenWidth, screenHeight, width, height ->
+			screenWidth / 2 - width / 2 to min(screenHeight / 2 + (screenHeight * BELOW_PART).roundToInt(), screenHeight - HOTBAR - height)
+		},
+		sample = { graphics, part -> plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), inside = true, turn = 0.4f) },
+	)
+
 	fun register() {
 		ClientTickEvents.END_CLIENT_TICK.register(::tick)
-		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra")) { graphics, delta ->
+		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra"), GuardedElement("Elytra guide") { graphics, delta ->
 			val minecraft = Minecraft.getInstance()
 			val player = minecraft.player
-			if (gliding && player != null) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))
-		}
+			if (gliding && player != null && !HudLayout.isOpen) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))
+		})
 	}
 
 	private fun tick(minecraft: Minecraft) {
@@ -179,71 +219,90 @@ object ElytraHud {
 	}
 
 	private fun draw(graphics: GuiGraphicsExtractor, font: Font, player: LocalPlayer, partialTick: Float) {
-		val x = graphics.guiWidth() / 2
-		val y = graphics.guiHeight() / 2
+		val screenWidth = graphics.guiWidth()
+		val screenHeight = graphics.guiHeight()
 		val pitch = player.getViewXRot(partialTick)
 
-		// A small GUI scale or a large window has room to spare, and the middle is where the player looks.
-		val beside = max(SIDE, (graphics.guiHeight() * SIDE_PART).roundToInt())
-		radius = WHEEL_RADIUS * beside / SIDE
-		fun line(index: Int) = y - 38 + index * LINE
-
 		// Brighter for a moment after switching.
-		val right = x - beside
 		val bright = ((nameTicks - partialTick) / 10.0).coerceIn(0.0, 1.0)
-		rightAligned(graphics, font, modeName, right, line(0), faded(Colors.TEXT, 0.7 + 0.3 * bright))
-		if (numbers) {
-			rightAligned(graphics, font, "${speed.roundToInt()} m/s", right, line(1), turnColor(nextTurn ?: 0f))
-			rightAligned(graphics, font, "Y ${Mth.floor(player.y)}", right, line(2))
-			val aboveGround = rightAligned(graphics, font, height?.toString() ?: "-", right, line(3))
-			shaded(graphics) { color -> triangle(graphics, aboveGround - 7, line(3) + 2, 1, color) }
-			val trend = when (tops.trend) {
-				Tops.Trend.NONE -> Colors.TEXT
-				Tops.Trend.HIGHER -> Colors.GREEN_VIVID
-				Tops.Trend.LOWER -> Colors.RED_VIVID
-			}
-			val top = rightAligned(graphics, font, "${Mth.floor(tops.height)}", right, line(4), trend)
-			shaded(graphics, trend) { color ->
-				graphics.fill(top - 10, line(4), top - 3, line(4) + 1, color)
-				triangle(graphics, top - 7, line(4) + 2, 1, color)
-			}
-			time?.let { rightAligned(graphics, font, "$it", right, line(5), timeColor(it.seconds)) }
-		}
+		val values = Numbers(speed, Mth.floor(player.y), height, Mth.floor(tops.height), tops.trend, time)
+		drawNumbers(graphics, font, numbersPart.place(screenWidth, screenHeight), modeName, 0.7 + 0.3 * bright, values, nextTurn ?: 0f)
 
-		// The exact angle, where the ribbon has its pointer. It stays there when the ribbon is gone.
-		val scale = x + beside + 6
-		// The game counts down as positive, a graph would not.
-		graphics.text(font, String.format(Locale.ROOT, "%.2f°", -pitch).replace("-0.00", "0.00"), scale + BAND + 6, y - 3, Colors.TEXT)
+		val angles = anglePart.place(screenWidth, screenHeight)
+		drawPitch(graphics, font, angles, pitch)
 
-		var below = y + BELOW * beside / SIDE
+		val plate = instructionPart.place(screenWidth, screenHeight)
+		var below = plate.top()
 		val instruction = instruction(pitch)
 		if (instruction != null) {
 			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
 			val inside = pitch in shown
-			below = plate(graphics, font, instruction.name, x, below, inside, nextTurn) + 4
-			drawRibbon(graphics, font, scale, y, pitch, shown, inside)
-			drawNext(graphics, font, scale, y, pitch, shown)
+			below = plate(graphics, font, instruction.name, middle(plate), plate.top(), inside, nextTurn) + 4
+			drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, inside)
+			drawNext(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown)
 		}
 		alert?.let {
 			// In a small window the name of the held item is right there, and this is when one reaches for a firework.
-			val fits = below + 15 <= graphics.guiHeight() - HOTBAR
-			sign(graphics, font, it.text, x, if (fits) below else y - BELOW - 15, Colors.RED_DARK, Colors.RED)
+			val fits = below + 15 <= screenHeight - HOTBAR
+			sign(graphics, font, it.text, middle(plate), if (fits) below else plate.top() - 4 - 15, Colors.RED_DARK, Colors.RED)
 		}
 		PathMarker.draw(graphics, partialTick)
 	}
 
-	/** Returns where the text begins. */
-	private fun rightAligned(graphics: GuiGraphicsExtractor, font: Font, text: String, right: Int, y: Int, color: Int = Colors.TEXT): Int {
-		val left = right - font.width(text)
-		graphics.text(font, text, left, y, color)
-		return left
+	/** What the numbers beside the crosshair say. */
+	private class Numbers(val speed: Double, val y: Int, val height: Int?, val top: Int, val trend: Tops.Trend, val time: ElytraTime?)
+
+	/** The mode and the numbers under each other. [turn] is how close the next turn is. */
+	private fun drawNumbers(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, mode: String, visible: Double, values: Numbers, turn: Float) {
+		var y = part.top()
+
+		/** The next line, with [room] before the text for a symbol. Returns where that starts. */
+		fun line(text: String, color: Int = Colors.TEXT, room: Int = 0): Int {
+			val left = part.lineUp(room + font.width(text), graphics.guiWidth())
+			graphics.text(font, text, left + room, y, color)
+			y += LINE
+			return left
+		}
+		line(mode, faded(Colors.TEXT, visible))
+		if (!numbers) return
+		line("${values.speed.roundToInt()} m/s", turnColor(turn))
+		line("Y ${values.y}")
+		val height = line(values.height?.toString() ?: "-", room = SYMBOL)
+		shaded(graphics) { color -> triangle(graphics, height + 3, y - LINE + 2, 1, color) }
+		val trend = when (values.trend) {
+			Tops.Trend.NONE -> Colors.TEXT
+			Tops.Trend.HIGHER -> Colors.GREEN_VIVID
+			Tops.Trend.LOWER -> Colors.RED_VIVID
+		}
+		val top = line("${values.top}", trend, room = SYMBOL)
+		shaded(graphics, trend) { color ->
+			graphics.fill(top, y - LINE, top + 7, y - LINE + 1, color)
+			triangle(graphics, top + 3, y - LINE + 2, 1, color)
+		}
+		values.time?.let { line("$it", timeColor(it.seconds)) }
 	}
+
+	/** The exact angle, where the ribbon has its pointer. It stays there when the ribbon is gone. */
+	private fun drawPitch(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, pitch: Float) {
+		// The game counts down as positive, a graph would not.
+		val text = String.format(Locale.ROOT, "%.2f°", -pitch).replace("-0.00", "0.00")
+		radius = radius(graphics.guiHeight())
+		graphics.text(font, text, part.left() + POINTER + BAND + 6, part.top() + radius - 3, Colors.TEXT)
+	}
+
+	private fun middle(part: ScreenRectangle): Int = part.left() + part.width() / 2
+
+	// A small GUI scale or a large window has room to spare, and the middle is where the player looks.
+	private fun beside(screenHeight: Int): Int = max(SIDE, (screenHeight * SIDE_PART).roundToInt())
+
+	private fun radius(screenHeight: Int): Int = WHEEL_RADIUS * beside(screenHeight) / SIDE
+
+	/** One and a half times as large, or the nearest size at which the letters stay sharp. */
+	private fun plateSize(): Float = Minecraft.getInstance().window.guiScale.let { (it * 1.5).roundToInt().toFloat() / it }
 
 	/** The instruction, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
 	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, inside: Boolean, turn: Float?): Int {
-		// One and a half times as large, or the nearest size at which the letters stay sharp.
-		val guiScale = Minecraft.getInstance().window.guiScale
-		val size = (guiScale * 1.5).roundToInt().toFloat() / guiScale
+		val size = plateSize()
 		graphics.pose().pushMatrix()
 		graphics.pose().translate(x.toFloat(), top.toFloat())
 		graphics.pose().scale(size, size)
@@ -255,16 +314,6 @@ object ElytraHud {
 		}
 		graphics.pose().popMatrix()
 		return top + ((if (turn == null) 15 else 20) * size).roundToInt()
-	}
-
-	/** A word on a dark sign with a light edge, to be readable against the sky and the ground. Returns its width. */
-	private fun sign(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, fill: Int, edge: Int): Int {
-		val width = font.width(text) - 1 + 12
-		val left = x - width / 2
-		graphics.fill(left + 1, y + 1, left + width - 1, y + 14, faded(fill, 0.85))
-		graphics.outline(left, y, width, 15, edge)
-		graphics.text(font, text, left + 6, y + 4, Colors.TEXT, false)
-		return width
 	}
 
 	private fun timeColor(seconds: Int): Int = when {
@@ -394,15 +443,21 @@ object ElytraHud {
 	private const val SIDE_PART = 0.12
 	private const val SIDE = 44
 
-	/** From the crosshair down to the instruction, and the size of the ribbon, when things are [SIDE] away. They grow along. */
-	private const val BELOW = 30
+	/** The size of the ribbon when things are [SIDE] away. It grows along. */
 	private const val WHEEL_RADIUS = 48
+
+	/** From the middle of the screen down to the instruction, as a part of its height. */
+	private const val BELOW_PART = 0.2
 
 	/** From the bottom of the screen up to the name of the held item, with everything under it. */
 	const val HOTBAR = 60
 
 	/** From one number to the next. */
-	private const val LINE = 14
+	private const val LINE = 11
+
+	/** Room for the symbol before a height, and for the pointer beside the ribbon. */
+	private const val SYMBOL = 10
+	private const val POINTER = 6
 
 	/** Width of the marked range. */
 	private const val BAND = 12

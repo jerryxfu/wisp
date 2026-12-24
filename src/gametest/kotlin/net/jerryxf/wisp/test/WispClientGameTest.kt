@@ -17,6 +17,7 @@ import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
+import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.MasterSwitch.Mode
 import net.jerryxf.wisp.client.settings.ServerAccess
@@ -38,6 +39,8 @@ import java.util.Properties
 class WispClientGameTest : FabricClientGameTest {
 	override fun runTest(context: ClientGameTestContext) {
 		if (!isSelected("menu")) return
+		// The standard window is too low for everything that is clicked, with Baritone's strip in the menu.
+		context.input.resizeWindow(854, 640)
 		context.onClient {
 			ServerAccess.replaceAll(emptyList())
 			MasterSwitch.mode = Mode.AUTO
@@ -58,6 +61,7 @@ class WispClientGameTest : FabricClientGameTest {
 
 		singleplayer(context)
 		server(context)
+		context.input.resizeWindow(854, 480)
 		Wisp.logger.info("Wisp client gametest passed")
 	}
 
@@ -150,7 +154,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.waitForScreen(WispScreen::class.java)
 		context.click("Entity boxes")
 		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
-		context.click("Expand", index = 2)
+		context.click("Expand", index = 3)
 		context.liveScreenshot("wisp-menu-singleplayer")
 
 		// Text is applied on Enter, not while typing.
@@ -167,7 +171,7 @@ class WispClientGameTest : FabricClientGameTest {
 
 		// Every word has to match, and what matches in a folded feature unfolds it.
 		context.click("Collapse all")
-		check(context.count("Expand") == 5) { "collapse all left something open" }
+		check(context.count("Expand") == Features.all.size) { "collapse all left something open" }
 		context.click("Search")
 		context.input.typeChars("boxes walls cross")
 		context.waitTick()
@@ -181,11 +185,11 @@ class WispClientGameTest : FabricClientGameTest {
 		check(context.count("Collapse") == 1) { "typing on should unfold it again" }
 		context.setScreen { WispScreen(null) }
 		context.click("Expand all")
-		check(context.count("Collapse") == 5) { "expand all left something closed" }
+		check(context.count("Collapse") == Features.all.size) { "expand all left something closed" }
 		context.input.resizeWindow(1600, 1000)
 		context.waitTicks(3)
 		context.liveScreenshot("wisp-menu-large")
-		context.input.resizeWindow(854, 480)
+		context.input.resizeWindow(854, 640)
 		context.waitTicks(3)
 
 		// Everything survives being written and read back.

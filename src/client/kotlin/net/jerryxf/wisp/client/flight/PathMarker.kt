@@ -1,8 +1,13 @@
 package net.jerryxf.wisp.client.flight
 
+import net.jerryxf.wisp.client.hud.shaded
+import net.jerryxf.wisp.client.hud.triangle
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.world.phys.Vec3
+import org.joml.Matrix4f
+import org.joml.Matrix4fc
+import org.joml.Vector4f
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -34,7 +39,8 @@ object PathMarker {
 	}
 
 	fun draw(graphics: GuiGraphicsExtractor, partialTick: Float) {
-		place = if (enabled) find(lastMovement.lerp(movement, partialTick.toDouble()), graphics.guiWidth(), graphics.guiHeight()) else null
+		val view = Minecraft.getInstance().gameRenderer.mainCamera().getViewRotationProjectionMatrix(Matrix4f())
+		place = if (enabled) find(lastMovement.lerp(movement, partialTick.toDouble()), view, graphics.guiWidth(), graphics.guiHeight()) else null
 		val place = place ?: return
 		// In whole pixels of the screen, or its shape would change as it moves.
 		val guiScale = Minecraft.getInstance().window.guiScale
@@ -45,28 +51,34 @@ object PathMarker {
 		graphics.pose().popMatrix()
 	}
 
-	private fun find(movement: Vec3, width: Int, height: Int): Place? {
-		if (movement.length() < SLOWEST) return null
-		val renderer = Minecraft.getInstance().gameRenderer
-		val camera = renderer.mainCamera()
+	/**
+	 * Where [movement] goes on a screen of this size, or null when it goes nowhere. [view] turns the
+	 * world into what the camera sees.
+	 */
+	fun find(movement: Vec3, view: Matrix4fc, width: Int, height: Int): Place? {
+		// Also when it is not a number.
+		if (!(movement.length() >= SLOWEST)) return null
 		val direction = movement.normalize()
-		val ahead = direction.dot(Vec3(camera.forwardVector())) > 0.01
-		// Far away, so that it is about the direction and not about where the camera is.
-		val onScreen = renderer.projectPointToScreen(camera.position().add(direction.scale(100.0)))
-		// The projection mirrors what is behind the camera.
-		val side = if (ahead) 1 else -1
-		val x = onScreen.x * side * width / 2
-		val y = -onScreen.y * side * height / 2
+		// A direction instead of a point, so that it is not about where the camera is.
+		val seen = view.transform(Vector4f(direction.x.toFloat(), direction.y.toFloat(), direction.z.toFloat(), 0f))
+		// Not divided by the depth yet: that is 0 when moving exactly sideways, as when landing while looking straight down.
+		val x = seen.x.toDouble() * width / 2
+		val y = -seen.y.toDouble() * height / 2
+		val depth = seen.w.toDouble()
 
 		val right = width / 2.0 - MARGIN
+		// Not over the hotbar and what is above it.
 		val down = height / 2.0 - if (y > 0) ElytraHud.HOTBAR else MARGIN
-		val reach = max(abs(x) / right, abs(y) / down)
-		if (ahead && reach <= 1) return Place(x, y, atEdge = false, visible(reach))
-		return Place(x / reach, y / reach, atEdge = true, visible(1.0))
+		val aside = max(abs(x) / right, abs(y) / down)
+		// The rest of the way to the edge is as far as it goes, so this is also false for a depth of 0 or less.
+		if (aside <= depth && depth > 0) return Place(x / depth, y / depth, atEdge = false, visible(aside / depth))
+		// Straight behind the player there is no shortest way to turn. Down is as good as any.
+		if (aside < 1e-6) return Place(0.0, height / 2.0 - ElytraHud.HOTBAR, atEdge = true, visible(1.0))
+		return Place(x / aside, y / aside, atEdge = true, visible(1.0))
 	}
 
-	/** Solid around the crosshair, then fainter all the way to the edge. [reach] is 0 in the middle and 1 at the edge. */
-	private fun visible(reach: Double): Double = 1 - (1 - FAINTEST) * ((reach - SOLID) / (1 - SOLID)).coerceIn(0.0, 1.0)
+	/** Clearest around the crosshair, then fainter all the way to the edge. [reach] is 0 in the middle and 1 at the edge. */
+	private fun visible(reach: Double): Double = CLEAREST - (CLEAREST - FAINTEST) * ((reach - NEAR) / (1 - NEAR)).coerceIn(0.0, 1.0)
 
 	/** Around the pixel at 0, 0. No two parts overlap, that would show when it is see-through. */
 	private fun plane(graphics: GuiGraphicsExtractor, color: Int) {
@@ -95,7 +107,8 @@ object PathMarker {
 	/** How close to the edges of the screen it goes, in GUI pixels. */
 	private const val MARGIN = 14
 
-	/** Solid up to this part of the way to the edge, and how visible it still is at the edge. */
-	private const val SOLID = 0.2
-	private const val FAINTEST = 0.35
+	/** How visible it is up to [NEAR], a part of the way to the edge, and how visible it still is at the edge. 1 would be solid. */
+	private const val CLEAREST = 0.7
+	private const val FAINTEST = 0.25
+	private const val NEAR = 0.2
 }

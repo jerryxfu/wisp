@@ -49,6 +49,10 @@ object WispCommand {
 						MenuAccess.openSoon()
 						1
 					})
+					.then(literal("layout").executes {
+						MenuAccess.openLayoutSoon()
+						1
+					})
 					.then(mode())
 					.then(esp())
 					.then(mark())

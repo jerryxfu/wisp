@@ -5,8 +5,10 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.command.WispCommand
 import net.jerryxf.wisp.client.flight.ElytraHud
+import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.render.BlockMarks
@@ -44,6 +46,8 @@ object WispClient : ClientModInitializer {
 		WispCommand.register()
 		MenuAccess.register()
 		ElytraHud.register()
+		ServerHealth.register()
+		Baritone.register()
 
 		// Dev check, see README: `./gradlew runClient -Paudit` applies every mixin of every loaded
 		// mod right away, so a broken injection fails here instead of when its class first loads.

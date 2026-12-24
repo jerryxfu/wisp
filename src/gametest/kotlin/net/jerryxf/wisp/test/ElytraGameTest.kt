@@ -10,8 +10,12 @@ import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.ElytraHud.Mode
 import net.jerryxf.wisp.client.flight.PathMarker
 import net.jerryxf.wisp.client.flight.Tops
+import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
+import net.minecraft.world.phys.Vec3
+import org.joml.Matrix4f
+import org.joml.Quaternionf
 import java.nio.file.Files
 import java.util.Random
 import kotlin.math.abs
@@ -49,6 +53,8 @@ class ElytraGameTest : FabricClientGameTest {
 		check(tops.trend == Tops.Trend.LOWER && tops.height == 90.0) { "90 is lower than 100: ${tops.trend}" }
 		go(89.0, 50.0, 95.0)
 		check(tops.trend == Tops.Trend.HIGHER && tops.height == 95.0) { "95 is past 90 already: ${tops.trend}" }
+
+		markerPlaces()
 
 		context.worldBuilder().create().use { world ->
 			world.connection.waitForChunksRender()
@@ -171,8 +177,45 @@ class ElytraGameTest : FabricClientGameTest {
 			check(ElytraHud.alert == Alert.TOO_LOW) { "expected too low, got ${ElytraHud.alert}" }
 			context.liveScreenshot("wisp-elytra-too-low")
 
+			// --- landing while looking straight down, which once closed the game -------------------
+			context.land(server, ground)
+			for (yaw in listOf(0f, 37f, 90f, 180f)) {
+				context.takeOff(server, height = 12)
+				context.onClient { it.player!!.yRot = yaw }
+				repeat(200) {
+					val low = context.fromClient { it.player!!.y - ground < 3 }
+					context.onClient { it.player!!.xRot = if (low) 90f else 10f }
+					if (context.fromClient { it.player!!.isFallFlying }) context.waitTick()
+				}
+				check(context.fromClient { !it.player!!.isFallFlying }) { "it never landed" }
+			}
+			check(GuardedElement.failures.isEmpty()) { "could not be drawn: ${GuardedElement.failures}" }
+
 			Wisp.logger.info("Wisp elytra gametest passed")
 		}
+	}
+
+	/** Every way of moving against every way of looking, including exactly sideways and backwards. */
+	private fun markerPlaces() {
+		val width = 800
+		val height = 500
+		var edges = 0
+		for (pitch in -90..90 step 5) for (yaw in 0 until 360 step 15) {
+			val turn = Quaternionf().rotationYXZ(Math.toRadians(180.0 - yaw).toFloat(), Math.toRadians(-pitch.toDouble()).toFloat(), 0f)
+			val view = Matrix4f().perspective(Math.toRadians(70.0).toFloat(), 1.6f, 0.05f, 1000f).rotate(turn.conjugate())
+			for (path in -90..90 step 15) for (heading in 0 until 360 step 15) {
+				val place = PathMarker.find(Vec3.directionFromRotation(path.toFloat(), heading.toFloat()), view, width, height)
+					?: error("no place for a movement of 1")
+				if (place.atEdge) edges++
+				// Also false when it is not a number.
+				check(abs(place.x) <= width / 2 && abs(place.y) <= height / 2 && place.visible in 0.2..0.8) {
+					"looking $pitch, $yaw and moving $path, $heading: ${place.x}, ${place.y}, visible ${place.visible}"
+				}
+				if (pitch == path && (yaw == heading || abs(pitch) == 90)) check(!place.atEdge && abs(place.x) < 0.1 && abs(place.y) < 0.1) { "straight ahead is in the middle" }
+			}
+		}
+		check(edges > 0) { "the arrow at the edge was never tried" }
+		check(PathMarker.find(Vec3.ZERO, Matrix4f(), width, height) == null) { "standing still goes nowhere" }
 	}
 
 	private fun ClientGameTestContext.takeOff(server: TestServerContext, height: Int) {
@@ -221,10 +264,10 @@ class ElytraGameTest : FabricClientGameTest {
 		look(fromClient { path(it) }.toFloat())
 		val ahead = fromClient { PathMarker.place!! }
 		// Not exactly in the middle: turning bends the path a little.
-		check(abs(ahead.x) < 5 && abs(ahead.y) < 40 && ahead.visible == 1.0) { "looking along the path, the marker is at ${ahead.x}, ${ahead.y}" }
+		check(abs(ahead.x) < 5 && abs(ahead.y) < 40 && ahead.visible > 0.65) { "looking along the path, the marker is at ${ahead.x}, ${ahead.y}" }
 		look(start, turn = 180f)
 		val behind = fromClient { PathMarker.place!! }
-		check(behind.atEdge && behind.visible < 0.5) { "looking back, the marker is at ${behind.x}, ${behind.y}" }
+		check(behind.atEdge && behind.visible < 0.3) { "looking back, the marker is at ${behind.x}, ${behind.y}" }
 		look(start, turn = 180f)
 	}
 

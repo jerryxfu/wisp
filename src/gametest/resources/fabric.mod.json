@@ -13,6 +13,18 @@
 			{
 				"value": "net.jerryxf.wisp.test.ElytraGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.BaritoneGameTest",
+				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.HealthGameTest",
+				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.LayoutGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

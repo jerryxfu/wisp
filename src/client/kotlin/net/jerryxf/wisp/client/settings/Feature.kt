@@ -5,6 +5,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonPrimitive
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.PathMarker
+import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketFilter
 import net.jerryxf.wisp.client.net.PacketLog
@@ -35,13 +36,18 @@ sealed class Option(val key: String, val name: String) {
 	/** [range] is what the slider spans, [limits] what is accepted from a command or the file. */
 	class Slider(
 		key: String, name: String,
-		val property: KMutableProperty0<Int>,
+		val get: () -> Int, val set: (Int) -> Unit,
 		val range: IntRange, val step: Int, val unit: String,
 		private val limits: IntRange = range,
 	) : Option(key, name) {
-		override val isOn get() = if (range.first == 0) property.get() > 0 else null
-		override fun write() = JsonPrimitive(property.get())
-		override fun read(json: JsonElement) = property.set(json.asInt.coerceIn(limits))
+		constructor(
+			key: String, name: String, property: KMutableProperty0<Int>,
+			range: IntRange, step: Int, unit: String, limits: IntRange = range,
+		) : this(key, name, property::get, property::set, range, step, unit, limits)
+
+		override val isOn get() = if (range.first == 0) get() > 0 else null
+		override fun write() = JsonPrimitive(get())
+		override fun read(json: JsonElement) = set(json.asInt.coerceIn(limits))
 	}
 
 	/** One of a few named choices. Saved by name, so that the order can change. */
@@ -53,11 +59,36 @@ sealed class Option(val key: String, val name: String) {
 		}
 	}
 
-	/** A list of short texts, edited as one comma-separated line. */
-	class Words(key: String, name: String, private val list: MutableList<String>) : Option(key, name) {
-		var text: String
-			get() = list.joinToString(", ")
-			set(value) = replace(value.split(','))
+	/** Edited as one line of text. */
+	sealed class Line(key: String, name: String) : Option(key, name) {
+		abstract val text: String
+
+		/** Whether [typed] makes sense. If it does not, nothing changes. */
+		abstract fun accept(typed: String): Boolean
+	}
+
+	/** A value that is typed, such as a number without a known range. [isLong] asks for a wide text box. */
+	class Text(
+		key: String, name: String,
+		val get: () -> String, val set: (String) -> Boolean,
+		val isLong: Boolean = false,
+	) : Line(key, name) {
+		override val text get() = get()
+		override fun accept(typed: String) = set(typed)
+		override fun write() = JsonPrimitive(text)
+		override fun read(json: JsonElement) {
+			accept(json.asString)
+		}
+	}
+
+	/** A list of short texts, separated by commas. */
+	class Words(key: String, name: String, private val list: MutableList<String>) : Line(key, name) {
+		override val text get() = list.joinToString(", ")
+
+		override fun accept(typed: String): Boolean {
+			replace(typed.split(','))
+			return true
+		}
 
 		private fun replace(words: List<String>) {
 			val clean = words.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
@@ -106,6 +137,15 @@ object Features {
 		),
 	)
 
+	val serverHealth = Feature(
+		"server_health", "Server health", "Shows how fast the server runs, and says when it hangs.",
+		needsPermission = false, ServerHealth::enabled,
+		listOf(
+			Option.Switch("line", "TPS and ping", ServerHealth::line),
+			Option.Switch("signs", "Signs when it hangs or is gone", ServerHealth::signs),
+		),
+	)
+
 	val entityBoxes = Feature(
 		"entity_boxes", "Entity boxes", "Boxes around players, mobs and items.",
 		needsPermission = true, EntityEsp::enabled,
@@ -148,7 +188,7 @@ object Features {
 		),
 	)
 
-	val all = listOf(elytraGuide, entityBoxes, packetControl, blockMarks, packetLog)
+	val all = listOf(elytraGuide, serverHealth, entityBoxes, packetControl, blockMarks, packetLog)
 
 	private fun target(key: String, name: String, target: EntityEsp.Target) = Option.Switch(
 		key, name,
