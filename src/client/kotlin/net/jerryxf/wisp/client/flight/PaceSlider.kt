@@ -36,7 +36,7 @@ class PaceSlider {
 		shownAt = Util.getMillis()
 	}
 
-	fun draw(graphics: GuiGraphicsExtractor, x: Int, top: Int, isHeld: Boolean) {
+	fun draw(graphics: GuiGraphicsExtractor, x: Int, top: Int, isHeld: Boolean, clear: Double) {
 		val now = Util.getMillis()
 		val goal = ElytraHud.pace.toFloat()
 		// After a while out of sight there is nothing to follow with the eye.
@@ -44,7 +44,7 @@ class PaceSlider {
 		val passed = (now - drawnAt).coerceAtMost(500) * (1 - FAINT)
 		visible = (if (isHeld || now - shownAt < CLEAR_MS) visible + passed / FADE_IN_MS else visible - passed / FADE_OUT_MS).coerceIn(FAINT, 1.0)
 		drawnAt = now
-		draw(graphics, x, top, at, visible)
+		draw(graphics, x, top, at, visible * clear)
 	}
 
 	companion object {

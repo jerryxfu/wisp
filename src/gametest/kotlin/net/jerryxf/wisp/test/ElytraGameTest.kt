@@ -11,10 +11,12 @@ import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.ElytraHud.Mode
 import net.jerryxf.wisp.client.flight.PathMarker
+import net.jerryxf.wisp.client.flight.TerrainWarning
 import net.jerryxf.wisp.client.flight.Tops
 import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import org.joml.Matrix4f
 import org.joml.Quaternionf
@@ -158,9 +160,10 @@ class ElytraGameTest : FabricClientGameTest {
 
 			// --- too low and slow for a dive: hold, until there is speed to climb with --------------
 			server.runCommand("item replace entity @p weapon.mainhand with minecraft:firework_rocket 16")
-			context.takeOff(server, height = 38)
+			context.takeOff(server, height = 46)
 			context.flyUntil("holding") { instruction() == Instruction.HOLD }
 			check(ElytraHud.alert == Alert.TOO_SLOW && ElytraHud.modeName == "(Height)") { "expected too slow, got ${ElytraHud.alert}" }
+			context.flyUntil("on the screen") { ElytraHud.clarity == 1.0 }
 			check(ElytraHud.boost == Boost.USE) { "this is when to use a firework: ${ElytraHud.boost}" }
 			context.liveScreenshot("wisp-elytra-too-slow")
 			context.input.holdKey(InputConstants.KEY_LSHIFT)
@@ -191,16 +194,92 @@ class ElytraGameTest : FabricClientGameTest {
 				val shown = context.fromClient { ElytraHud.time.toString() }
 				// A second may already have passed.
 				check(shown == expected || expected == "1:31" && shown == "1:30" || expected == "0:51" && shown == "0:50" || expected == "0:21" && shown == "0:20") { "elytra$elytra: $shown, expected $expected" }
+				context.waitFor({ ElytraHud.isShown }, 45)
+				context.waitTicks(10)
 				if (expected.startsWith("0:")) context.liveScreenshot("wisp-elytra-wear-${expected.substring(2)}")
 				if (expected == "1:31") context.liveScreenshot("wisp-elytra-time")
 				context.land(server, ground)
 			}
 
 			// --- lower still, where a firework's speed would not be enough --------------------------
-			context.takeOff(server, height = 20)
+			context.takeOff(server, height = 30)
 			context.flyUntil("holding") { instruction() == Instruction.HOLD }
+			context.flyUntil("on the screen") { ElytraHud.clarity == 1.0 }
 			check(ElytraHud.alert == Alert.TOO_LOW) { "expected too low, got ${ElytraHud.alert}" }
 			context.liveScreenshot("wisp-elytra-too-low")
+			check(ElytraHud.clarity == 1.0) { "it should only fade close to the ground: ${ElytraHud.clarity}" }
+			context.waitFor({ it.player!!.y - ground < 8 }, 200)
+			context.waitTicks(1)
+			check(ElytraHud.clarity in 0.4..0.8) { "it should be halfway here: ${ElytraHud.clarity}" }
+			context.liveScreenshot("wisp-elytra-landing")
+			context.waitFor({ it.player!!.y - ground < 2 }, 100)
+			check(context.fromClient { it.player!!.isFallFlying } && ElytraHud.clarity in 0.25..0.35) { "a quarter should be left of it: ${ElytraHud.clarity}" }
+			context.liveScreenshot("wisp-elytra-landed")
+
+			// --- a hop with the elytra open by accident shows nothing ------------------------------
+			context.land(server, ground)
+			context.takeOff(server, height = 3)
+			val mode = ElytraHud.mode
+			context.input.holdKey(InputConstants.KEY_LSHIFT)
+			context.waitTicks(2)
+			context.input.releaseKey(InputConstants.KEY_LSHIFT)
+			while (context.fromClient { it.player!!.isFallFlying }) {
+				check(!ElytraHud.isShown) { "a short hop showed the display" }
+				context.waitTick()
+			}
+			check(ElytraHud.mode == mode) { "sneaking in a short hop changed the mode" }
+
+			// --- looking up for too long, and not just quickly -------------------------------------
+			context.land(server, ground)
+			context.onClient { ElytraHud.mode = Mode.SPEED }
+			context.takeOff(server, height = 150)
+			context.look(45f)
+			context.waitFor({ it.player!!.deltaMovement.length() > 1.7 }, 200)
+			context.look(-50f)
+			context.waitTicks(20)
+			check(ElytraHud.sign == null) { "pulling up fast is not a stall yet: ${ElytraHud.sign}" }
+			context.waitFor({ ElytraHud.sign == "STALL" }, 100)
+			check(context.fromClient { it.player!!.deltaMovement.y } > -0.1) { "the stall alert came after the fall began" }
+			context.liveScreenshot("wisp-elytra-stall")
+			context.look(35f)
+			context.waitFor({ ElytraHud.sign != "STALL" }, 20)
+
+			// --- a crash that is coming: into the ground, and into a wall too high to get over ------
+			context.land(server, ground)
+			server.runCommand("item replace entity @p armor.chest with minecraft:elytra[unbreakable={}]")
+			context.takeOff(server, height = 90)
+			context.look(75f)
+			context.waitFor({ ElytraHud.warning != null }, 200)
+			check(ElytraHud.warning == TerrainWarning.Kind.PULL_UP) { "expected to pull up, got ${ElytraHud.warning}" }
+			val low = context.fromClient { it.player!!.y - ground }
+			check(low > 8) { "the warning came $low blocks above the ground" }
+			context.liveScreenshot("wisp-elytra-pull-up")
+			context.waitTicks(8)
+			for (step in 1..12) {
+				context.look(75f - 10 * step)
+				context.waitTick()
+			}
+			context.waitTicks(10)
+			check(context.fromClient { it.player!!.isFallFlying && it.player!!.deltaMovement.y > 0 }) { "pulling up after the warning was too late" }
+			context.waitFor({ ElytraHud.warning == null }, 40)
+			context.land(server, ground)
+
+			server.runCommand("execute as @p at @s run fill ~-30 ~ ~75 ~30 ~180 ~75 minecraft:stone")
+			context.waitTicks(10)
+			check(context.fromClient { it.level!!.getBlockState(it.player!!.blockPosition().offset(0, 100, 75)).`is`(Blocks.STONE) }) { "the wall is not there" }
+			context.onClient { ElytraHud.mode = Mode.OFF }
+			context.takeOff(server, height = 60)
+			context.look(20f)
+			context.waitFor({ ElytraHud.warning != null }, 200)
+			check(ElytraHud.warning == TerrainWarning.Kind.TURN_AWAY) { "expected to turn away, got ${ElytraHud.warning}" }
+			context.waitTicks(5)
+			context.liveScreenshot("wisp-elytra-turn-away")
+			for (step in 1..18) {
+				context.onClient { it.player!!.yRot = 10f * step }
+				context.waitTick()
+			}
+			context.waitFor({ ElytraHud.warning == null }, 60)
+			context.onClient { ElytraHud.mode = Mode.SPEED }
 
 			// --- landing while looking straight down, which once closed the game -------------------
 			context.land(server, ground)
@@ -237,8 +316,8 @@ class ElytraGameTest : FabricClientGameTest {
 
 			// --- every step: faster than the one before, for more height ----------------------------
 			context.window(1600, 1000, guiScale = 2)
-			// Forward per second, and the most height it may lose per 1000 blocks. In the simulation: 30, 36, 44 and 54, and 0, 45, 100 and 151.
-			for ((step, expected) in listOf(1 to (28.0 to 25.0), 2 to (33.0 to 75.0), 3 to (40.0 to 125.0), 4 to (51.0 to 175.0))) {
+			// Forward per second, and the most height it may lose per 1000 blocks. In the simulation: 30, 36, 44 and 63, and 0, 45, 100 and 197.
+			for ((step, expected) in listOf(1 to (28.0 to 25.0), 2 to (33.0 to 75.0), 3 to (40.0 to 125.0), 4 to (59.0 to 225.0))) {
 				context.takeOff(server, height = 700)
 				context.onClient { ElytraHud.pace = step }
 				if (step == 4) repeat(400) { context.fly() } else {
@@ -268,7 +347,11 @@ class ElytraGameTest : FabricClientGameTest {
 			}
 			// Low above the ground it pulls up in time, and stays in the air.
 			context.takeOff(server, height = 130)
-			repeat(1200) { context.fly() }
+			repeat(1200) { step ->
+				context.fly()
+				context.onClient { check(ElytraHud.clarity > 0.85 || step < 60) { "the instruction fades while following it: ${ElytraHud.clarity}" } }
+				context.onClient { check(ElytraHud.warning == null) { "a normal flight near the ground set off the terrain warning" } }
+			}
 			context.shiftScroll(-1.0, -1.0, -1.0, -1.0)
 			context.liveScreenshot("wisp-elytra-slider")
 			context.waitTicks(1)
@@ -360,6 +443,11 @@ class ElytraGameTest : FabricClientGameTest {
 	private fun ClientGameTestContext.sneak(times: Int = 1) = repeat(times) {
 		input.holdKeyFor({ it.keyShift }, 2)
 		waitTicks(2)
+	}
+
+	private fun ClientGameTestContext.look(pitch: Float) = onClient {
+		it.player!!.xRot = pitch
+		it.player!!.xRotO = pitch
 	}
 
 	/** Scrolls with Shift held, all in one go. */

@@ -207,7 +207,7 @@ called Height:
 | 2 | 30 m/s | None lost | Dives of 12 seconds |
 | 3 | 37 m/s | 50 lost | Dives of 17 seconds |
 | 4 | 44 m/s | 100 lost | Dives of 29 seconds. This is where a new player starts |
-| 5 | 54 m/s | 150 lost | One angle to hold, about 34 degrees down, without turns |
+| 5 | 63 m/s | 200 lost | One angle to hold, about 43 degrees down, without turns |
 
 That is without fireworks and with room to spare. When there are less than about 100 blocks below, steps 2 to 5 gain height first. Close to the ground they all
 end up at about 30 m/s. Whatever pushes you up, such as a firework or a trident with Riptide, shows a climb, and after that it goes on.
@@ -222,18 +222,36 @@ In that last case the mode is in parentheses, with the reason on a red sign unde
 depends on your speed: a dive takes about 54 blocks when slow and 35 at 30 m/s, and from about 30 m/s
 climbing at once works too.
 
-The little firework beside the instruction says whether to use one. It goes by how you fly, not by whether you have any:
+Nothing shows for a short hop, when you open the elytra by accident while running and jumping: it starts after 2 seconds, or as soon as you go faster than 15 m/s.
+Below 14 blocks above the ground the instruction gets fainter, with everything around it, down to a quarter at 2 blocks, because then it is more and more
+about landing. The numbers, your exact angle, the flight path marker and the crash warning stay clear.
+
+The firework rocket beside the instruction says whether to use one. It goes by how you fly, not by whether you have any:
 
 | Firework | Meaning |
 |---|---|
-| Lit | Height is what is missing: use one while looking up |
-| Empty | It would give height, but you do not need it |
-| Crossed out | Not now: you are in a dive, or faster than the 34 m/s it pulls you towards, so it would slow you down |
+| On yellow | Height is what is missing: use one while looking up |
+| Just there | It would give height, but you do not need it |
+| Faint and crossed out | Not now: you are in a dive, or faster than the 34 m/s it pulls you towards, so it would slow you down |
 
 | Alert | Meaning |
 |---|---|
 | `TOO SLOW` | At this height, a bit more speed is enough |
 | `TOO LOW` | Not even the speed of a firework would be enough |
+
+When you are about to crash, a red sign takes the place of the instruction, in every mode:
+
+| Sign | Meaning |
+|---|---|
+| `PULL UP` | Look up now. If you wait another second, that will not be enough anymore |
+| `TURN AWAY` | What is ahead is too high to get over, even when you pull up right now |
+
+It flies your path 4 seconds ahead through the real blocks, so it also works in caves and the Nether. It stays quiet in normal dives near the ground, and
+for what does not hurt: a soft landing, or water. It does not see further than the chunks you have.
+
+`STALL` shows under the instruction, also in every mode, when you keep looking up without the speed for it and are about to fall. Look down to get speed
+back. Pulling up fast does not set it off, and neither do taking off and landing. Only the most urgent sign shows: a crash that is coming first, then `STALL`, then
+`TOO SLOW` or `TOO LOW`.
 
 It only shows where to look, it never steers.
 
@@ -318,7 +336,7 @@ Nothing is delayed, held or dropped during login or configuration.
 |---|---|
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
-| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the little firework), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
+| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash is coming), `StallWarning` (looking up without speed), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |

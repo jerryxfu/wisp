@@ -132,6 +132,11 @@ class ElytraGuide {
 			Phase.GLIDE -> Instruction.HOLD
 		}
 
+	/** The player has to pull up now, for the ground or a mountain. So a dive is over, or it would say to go on with it right after. */
+	fun pullUp() {
+		if (phase == Phase.DIVE || phase == Phase.LEVEL) enter(Phase.CLIMB)
+	}
+
 	/** Called when a glide starts. */
 	fun start() {
 		style = HEIGHT
@@ -300,7 +305,7 @@ class ElytraGuide {
 
 		/**
 		 * From the most height to the most speed. In blocks per second forward, and blocks of height per 1000 forward: 22 and 50
-		 * up, 30 and none, 37 and 50 down, 44 and 100 down, 54 and 150 down.
+		 * up, 30 and none, 37 and 50 down, 44 and 100 down, 63 and 195 down.
 		 */
 		private val STYLES = listOf(
 			HEIGHT,
@@ -319,9 +324,9 @@ class ElytraGuide {
 				level = 7f..17f, levelUntil = -8.5,
 				climbBase = -14.0, climbPerSpeed = 1.25, steepest = 42.0, topSpeed = 22.0, room = 100.0,
 			),
-			// No turns: the climb is only for when the ground is near.
+			// No turns: the climb is only for when the ground is near. Steeper is faster still, but with fireworks to climb back it is slower.
 			Style(
-				diveBase = 34.0, divePerSpeed = 0.0, seconds = Double.POSITIVE_INFINITY,
+				diveBase = 43.0, divePerSpeed = 0.0, seconds = Double.POSITIVE_INFINITY,
 				level = 7f..17f, levelUntil = -8.5,
 				climbBase = -14.0, climbPerSpeed = 1.25, steepest = 42.0, topSpeed = 22.0, room = 100.0,
 			),

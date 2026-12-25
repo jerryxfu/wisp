@@ -24,10 +24,13 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.Direction
+import net.minecraft.tags.FluidTags
 import net.minecraft.util.Mth
+import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -84,7 +87,18 @@ object ElytraHud {
 	/** Whether to warn when the elytra is almost worn out. */
 	var wearSign = true
 
+	/** Whether to warn before the player flies into something. */
+	var terrainSign = true
+
+	/** Whether to warn when the player looks up without the speed for it. */
+	var stallSign = true
+
 	private val guide = ElytraGuide()
+	private val stall = StallWarning()
+	private val terrain = TerrainWarning(::hit)
+
+	/** What to do right now not to crash, or null while there is nothing in the way. */
+	val warning: TerrainWarning.Kind? get() = terrain.kind
 
 	private var gliding = false
 	private var sneaking = false
@@ -95,6 +109,22 @@ object ElytraHud {
 
 	/** Blocks above the ground right below, or null over the void. */
 	private var height: Int? = null
+
+	/**
+	 * Whether this is really a flight. Not for the short glide of someone who opened the elytra by accident, while running and
+	 * jumping. Once it is there it stays until the landing.
+	 */
+	var isShown = false
+		private set
+	private var glidingTicks = 0
+
+	/**
+	 * How clear the instruction is, with everything around it, from 0 to 1. Close to the ground it is more and more about landing,
+	 * and then it would be in the way. Following the instruction hardly comes that low.
+	 */
+	var clarity = 1.0
+		private set
+	private var lastClarity = 1.0
 
 	private val tops = Tops()
 
@@ -116,6 +146,7 @@ object ElytraHud {
 		val range = range ?: return null
 		val instruction = if (mode == Mode.GLIDE) Instruction.HOLD else guide.instruction
 		return when {
+			warning != null -> Instruction.CLIMB
 			instruction != Instruction.HOLD -> instruction
 			pitch < range.start - NEAR -> Instruction.DESCEND
 			pitch > range.endInclusive + NEAR -> Instruction.CLIMB
@@ -126,13 +157,18 @@ object ElytraHud {
 	/** The angles to look at, positive down, or null in [Mode.OFF]. */
 	val range: ClosedFloatingPointRange<Float>?
 		get() = when (mode) {
+			Mode.OFF -> null
+			else if warning != null -> TerrainWarning.CLIMB_RANGE
 			Mode.SPEED -> guide.from..guide.to
 			Mode.GLIDE -> ElytraGuide.FLAT
-			Mode.OFF -> null
 		}
 
 	/** Why the mode cannot do its thing right now, or null when it can. */
 	val alert: ElytraGuide.Alert? get() = if (hasTurns) guide.alert else null
+
+	/** The red sign under the instruction, only the most urgent one. A crash that is coming is above all of these, and takes the place of the instruction. */
+	val sign: String?
+		get() = if (warning != null) null else if (stall.isStalling) "STALL" else alert?.text
 
 	/** The name of the mode, in parentheses while it cannot do its thing: an [alert], or gaining height before going fast. */
 	val modeName: String
@@ -152,7 +188,8 @@ object ElytraHud {
 
 	val numbersPart = HudPart(
 		"elytra_numbers", "Elytra numbers", isOn = { enabled },
-		size = { COLUMN + SYMBOL + Minecraft.getInstance().font.width("0000") to 2 * LINE + 7 },
+		// As wide as it gets, which is with the mode in parentheses.
+		size = { Minecraft.getInstance().font.let { it.width("(Height)") + COLUMN_GAP + it.width("00 m/s") } to 2 * LINE + 7 },
 		// As far left of the crosshair as the angle is right of it, and halfway the instruction.
 		home = { screenWidth, screenHeight, width, height ->
 			screenWidth / 2 - (screenHeight * ANGLE_PART).roundToInt() - width to
@@ -185,7 +222,7 @@ object ElytraHud {
 			screenWidth / 2 - width / 2 to min(screenHeight / 2 + (screenHeight * BELOW_PART).roundToInt(), screenHeight - HOTBAR - height)
 		},
 		sample = { graphics, part ->
-			val below = plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), inside = true, turn = 0.4f, Boost.DONT)
+			val below = plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), Colors.GREEN_DARK, Colors.GREEN, turn = 0.4f, Boost.DONT)
 			PaceSlider.draw(graphics, middle(part), below + SLIDER_GAP, pace.toFloat(), visible = 1.0)
 		},
 	)
@@ -203,7 +240,7 @@ object ElytraHud {
 		HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, Wisp.id("elytra"), GuardedElement("Elytra flight directors") { graphics, delta ->
 			val minecraft = Minecraft.getInstance()
 			val player = minecraft.player
-			if (gliding && player != null && !HudLayout.isOpen) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))
+			if (gliding && isShown && player != null && !HudLayout.isOpen) draw(graphics, minecraft.font, player, delta.getGameTimeDeltaPartialTick(true))
 		})
 	}
 
@@ -217,9 +254,13 @@ object ElytraHud {
 		if (starting) {
 			guide.start()
 			tops.start(player.y)
-			slider.show()
+			terrain.reset()
+			stall.reset()
 			switchOnRelease = false
-		} else if (sneakSwitches) {
+			isShown = false
+			glidingTicks = 0
+			clarity = 0.0
+		} else if (sneakSwitches && isShown) {
 			// With sneaking set to toggle, every press changes the key's state and none is a release.
 			val toggles = minecraft.options.toggleCrouch().get()
 			if (sneak != sneaking && (sneak || toggles)) switchOnRelease = true
@@ -232,15 +273,28 @@ object ElytraHud {
 		sneaking = sneak
 
 		speed = player.deltaMovement.length() * TICKS_PER_SECOND
+		if (!isShown && (++glidingTicks >= SHORT_GLIDE || speed > SLOW_GLIDE)) {
+			isShown = true
+			slider.show()
+		}
 		tops.update(player.y, player.deltaMovement.y)
 		time = ElytraTime.of(player)
 		PathMarker.tick(player.deltaMovement, starting)
 		val ground = groundBelow(player)
 		height = ground?.let { (player.y - it).roundToInt() }
 
+		lastClarity = clarity
+		val clear = ground?.let { LEAST_CLEAR + (1 - LEAST_CLEAR) * ((player.y - it - FAINT_BELOW) / (CLEAR_ABOVE - FAINT_BELOW)).coerceIn(0.0, 1.0) } ?: 1.0
+		// Not at once, or every tree would make it blink.
+		if (isShown) clarity += (clear - clarity).coerceIn(-CLARITY_STEP, CLARITY_STEP)
+
 		// Also in the other modes, so that it knows where the player is when it is switched on.
 		val room = player.y - max(ground ?: player.level().minY.toDouble(), groundAhead(player))
 		guide.update(speed, player.deltaMovement.y * TICKS_PER_SECOND, room, pace)
+		if (terrainSign) terrain.update(flight(player)) else terrain.reset()
+		if (warning != null) guide.pullUp()
+		if (stallSign) stall.update(player.xRot, player.deltaMovement.horizontalDistance() * TICKS_PER_SECOND, player.deltaMovement.y * TICKS_PER_SECOND, height)
+		else stall.reset()
 		val wanted = range ?: return
 		lastFrom = from
 		lastTo = to
@@ -251,7 +305,7 @@ object ElytraHud {
 	/** The mouse wheel, [up] or down. With Shift in the air it moves the slider, and true keeps it from changing the hotbar slot. */
 	@JvmStatic
 	fun onScroll(up: Boolean): Boolean {
-		if (!gliding || mode != Mode.SPEED || !Minecraft.getInstance().hasShiftDown()) return false
+		if (!gliding || !isShown || mode != Mode.SPEED || !Minecraft.getInstance().hasShiftDown()) return false
 		switchOnRelease = false
 		pace += if (up) 1 else -1
 		slider.onMove()
@@ -259,6 +313,29 @@ object ElytraHud {
 	}
 
 	private val modeColor: Int get() = if (mode == Mode.SPEED) paceColor else mode.color
+
+	private fun flight(player: LocalPlayer): TerrainWarning.Flight {
+		val at = player.position()
+		val movement = player.deltaMovement
+		// Slow Falling, as the game does it.
+		val gravity = if (movement.y <= 0 && player.hasEffect(MobEffects.SLOW_FALLING)) min(player.gravity, 0.01) else player.gravity
+		return TerrainWarning.Flight(at.x, at.y, at.z, movement.x, movement.y, movement.z, player.xRot, player.yRot, gravity)
+	}
+
+	/** What is on a straight line, for [TerrainWarning]. Where the world is not loaded there is nothing. */
+	private fun hit(x: Double, y: Double, z: Double, toX: Double, toY: Double, toZ: Double): TerrainWarning.Surface? {
+		val player = Minecraft.getInstance().player ?: return null
+		val hit = player.level().clip(ClipContext(Vec3(x, y, z), Vec3(toX, toY, toZ), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, player))
+		if (hit.type == HitResult.Type.MISS) return null
+		val fluid = player.level().getFluidState(hit.blockPos)
+		return when {
+			fluid.`is`(FluidTags.LAVA) -> TerrainWarning.Surface.LAVA
+			!fluid.isEmpty -> TerrainWarning.Surface.WATER
+			hit.direction == Direction.UP -> TerrainWarning.Surface.TOP
+			hit.direction == Direction.DOWN -> TerrainWarning.Surface.BOTTOM
+			else -> TerrainWarning.Surface.SIDE
+		}
+	}
 
 	private fun groundBelow(player: LocalPlayer): Double? {
 		val level = player.level()
@@ -295,28 +372,39 @@ object ElytraHud {
 
 		val plate = instructionPart.place(screenWidth, screenHeight)
 		var below = plate.top()
-		val instruction = instruction(pitch)
-		if (instruction != null) {
+		val warning = warning
+		val clear = Mth.lerp(partialTick.toDouble(), lastClarity, clarity)
+		// Fainter than this the game draws text as if it were solid.
+		val instruction = if (clear < FAINTEST) null else instruction(pitch)
+		if (warning != null) {
+			// In every mode, also the one without instructions.
+			below = plate(graphics, font, warning.text, middle(plate), plate.top(), Colors.RED_DARK, Colors.RED) + 4
+			range?.let { drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to), pitch in it) }
+		} else if (instruction != null) {
 			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
 			val inside = pitch in shown
-			below = plate(graphics, font, instruction.name, middle(plate), plate.top(), inside, nextTurn, boost) + 4
-			drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, inside)
-			drawNext(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown)
+			below = plate(
+				graphics, font, instruction.name, middle(plate), plate.top(),
+				if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN, nextTurn, boost, clear,
+			) + 4
+			drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, inside, clear)
+			drawNext(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, clear)
 		}
-		val alert = alert
+		val sign = if (clear < FAINTEST) null else sign
 		var alertFits = true
 		if (mode == Mode.SPEED) {
 			// In a small window the name of the held item is right under it, and this is when one reaches for a firework. Then
 			// the alert takes the place of the slider, but not while that is being used.
 			val fits = below + PaceSlider.HEIGHT + SLIDER_GAP + 15 <= screenHeight - HOTBAR
 			val isHeld = Minecraft.getInstance().hasShiftDown()
-			if (alert == null || fits || isHeld || slider.wasMoved) {
-				slider.draw(graphics, middle(plate), below, isHeld)
+			if (sign == null || fits || isHeld || slider.wasMoved) {
+				// To scroll, it has to be there at any height.
+				slider.draw(graphics, middle(plate), below, isHeld, if (isHeld || slider.wasMoved) 1.0 else clear)
 				below += PaceSlider.HEIGHT + SLIDER_GAP
 				alertFits = fits
 			}
 		}
-		if (alertFits) alert?.let { sign(graphics, font, it.text, middle(plate), below, Colors.RED_DARK, Colors.RED) }
+		if (alertFits) sign?.let { sign(graphics, font, it, middle(plate), below, Colors.RED_DARK, Colors.RED, visible = clear) }
 		time?.takeIf { wearSign && it.seconds < LOW_TIME }?.let { drawWear(graphics, font, wearPart.place(screenWidth, screenHeight), it) }
 		PathMarker.draw(graphics, partialTick)
 	}
@@ -336,17 +424,20 @@ object ElytraHud {
 			graphics.text(font, mode, part.lineUp(font.width(mode), graphics.guiWidth()), part.top(), modeColor)
 			return
 		}
-		val left = part.left()
-		val right = left + COLUMN
+		// The second column stays where it is, and the first is as close to it as its widest text allows.
+		val y = "Y ${values.y}"
+		val time = values.time?.toString().orEmpty()
+		val right = part.right() - font.width("00 m/s")
+		val left = right - COLUMN_GAP - listOf(mode, y, time).maxOf(font::width)
 		val top = part.top()
 		graphics.text(font, mode, left, top, modeColor)
 		graphics.text(font, "${values.speed.roundToInt()} m/s", right, top, turnColor(turn))
 
-		graphics.text(font, "Y ${values.y}", left, top + LINE, Colors.TEXT)
+		graphics.text(font, y, left, top + LINE, Colors.TEXT)
 		graphics.text(font, values.height?.toString() ?: "-", right + SYMBOL, top + LINE, Colors.TEXT)
 		shaded(graphics) { color -> triangle(graphics, right + 3, top + LINE + 2, 1, color) }
 
-		values.time?.let { graphics.text(font, "$it", left, top + 2 * LINE, timeColor(it.seconds)) }
+		values.time?.let { graphics.text(font, time, left, top + 2 * LINE, timeColor(it.seconds)) }
 		val trend = when (values.trend) {
 			Tops.Trend.NONE -> Colors.TEXT
 			Tops.Trend.HIGHER -> Colors.GREEN_VIVID
@@ -376,17 +467,17 @@ object ElytraHud {
 	private fun plateSize(): Float = Minecraft.getInstance().window.guiScale.let { (it * 1.5).roundToInt().toFloat() / it }
 
 	/** The instruction and whether to use a firework, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
-	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, inside: Boolean, turn: Float?, boost: Boost): Int {
+	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, fill: Int, edge: Int, turn: Float? = null, boost: Boost? = null, visible: Double = 1.0): Int {
 		val size = plateSize()
 		graphics.pose().pushMatrix()
 		graphics.pose().translate(x.toFloat(), top.toFloat())
 		graphics.pose().scale(size, size)
-		val width = sign(graphics, font, text, 0, 0, if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN, room = BoostIcon.ROOM)
-		BoostIcon.draw(graphics, width - width / 2 - 5 - BoostIcon.WIDTH, 3, boost)
+		val width = sign(graphics, font, text, 0, 0, fill, edge, room = if (boost == null) 0 else BoostIcon.ROOM, visible = visible)
+		if (boost != null) BoostIcon.draw(graphics, width - width / 2 - 1, 1, boost, visible)
 		if (turn != null) {
 			val left = -width / 2
-			graphics.fill(left, 17, left + width, 20, SHADOW)
-			graphics.fill(left + 1, 18, left + 1 + ((width - 2) * turn).roundToInt(), 19, turnColor(turn))
+			graphics.fill(left, 17, left + width, 20, faded(SHADOW, visible))
+			graphics.fill(left + 1, 18, left + 1 + ((width - 2) * turn).roundToInt(), 19, faded(turnColor(turn), visible))
 		}
 		graphics.pose().popMatrix()
 		return top + ((if (turn == null) 15 else 20) * size).roundToInt()
@@ -418,13 +509,13 @@ object ElytraHud {
 	}
 
 	/** The range and a few faint ticks, fading out at the top and bottom, and the middle of the range as a number. */
-	private fun drawRibbon(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>, inside: Boolean) {
+	private fun drawRibbon(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>, inside: Boolean, clear: Double = 1.0) {
 		val fill = if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK
 		val edge = if (inside) Colors.GREEN else Colors.MAIN
 		val marked = (-radius until radius).associateWith { asin((it + 0.5) / radius) }
 			.filter { (_, turn) -> (pitch + turn / TURN_PER_DEGREE).toFloat() in range }
 		for ((row, turn) in marked) {
-			val visible = 0.9 * cos(turn)
+			val visible = 0.9 * cos(turn) * clear
 			val end = row - 1 !in marked || row + 1 !in marked
 			graphics.fill(x, y + row, x + BAND, y + row + 1, faded(edge, visible))
 			if (!end) graphics.fill(x + 1, y + row, x + BAND - 1, y + row + 1, faded(fill, visible))
@@ -434,7 +525,7 @@ object ElytraHud {
 		for (mark in -90..90 step 10) {
 			val turn = (mark - pitch) * TURN_PER_DEGREE
 			if (turn <= -PI / 2 || turn >= PI / 2 || mark.toFloat() in range.start - 1..range.endInclusive + 1) continue
-			val visible = 0.6 * cos(turn)
+			val visible = 0.6 * cos(turn) * clear
 			// Moved by parts of a pixel, or the ribbon would shake at every small turn.
 			graphics.pose().pushMatrix()
 			graphics.pose().translate(x.toFloat(), (y + radius * sin(turn)).toFloat())
@@ -445,16 +536,16 @@ object ElytraHud {
 
 		val side = side(range, pitch)
 		if (side == 0) {
-			angle(graphics, font, range, x, y + row(middle(range), pitch), y, Colors.TEXT)
+			angle(graphics, font, range, x, y + row(middle(range), pitch), y, faded(Colors.TEXT, clear))
 		} else {
 			// Too far away to be on the ribbon: which way to look.
 			val tip = y + side * (radius + 11)
-			shaded(graphics, Colors.ORANGE_VIVID) { color -> triangle(graphics, x + BAND / 2, tip, -side, color, 6) }
-			angle(graphics, font, range, x, (tip - side * 3).toDouble(), y, Colors.ORANGE_VIVID)
+			shaded(graphics, Colors.ORANGE_VIVID, clear) { color -> triangle(graphics, x + BAND / 2, tip, -side, color, 6) }
+			angle(graphics, font, range, x, (tip - side * 3).toDouble(), y, faded(Colors.ORANGE_VIVID, clear))
 		}
 
 		// The pointer, on the side of the crosshair.
-		shaded(graphics) { color -> for (column in 0..3) graphics.fill(x - 3 - column, y - column, x - 2 - column, y + column + 1, color) }
+		shaded(graphics, visible = clear) { color -> for (column in 0..3) graphics.fill(x - 3 - column, y - column, x - 2 - column, y + column + 1, color) }
 	}
 
 	private fun middle(range: ClosedFloatingPointRange<Float>) = (range.start + range.endInclusive) / 2
@@ -472,12 +563,11 @@ object ElytraHud {
 	 * Where the range goes at the next turn, coming up as the turn gets closer: a white outline, or a
 	 * white arrow when it is not on the ribbon yet.
 	 */
-	private fun drawNext(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>) {
+	private fun drawNext(graphics: GuiGraphicsExtractor, font: Font, x: Int, y: Int, pitch: Float, range: ClosedFloatingPointRange<Float>, clear: Double) {
 		val turn = nextTurn ?: return
 		val next = guide.next ?: return
-		val strength = 0.9 * ((turn - 0.5) / 0.3).coerceIn(0.0, 1.0)
-		// Below this the game draws text as if it were solid.
-		if (strength < 0.05) return
+		val strength = 0.9 * ((turn - 0.5) / 0.3).coerceIn(0.0, 1.0) * clear
+		if (strength < FAINTEST) return
 
 		val top = row(next.start, pitch).roundToInt()
 		val bottom = row(next.endInclusive, pitch).roundToInt()
@@ -534,8 +624,19 @@ object ElytraHud {
 	/** From one number to the next. */
 	private const val LINE = 11
 
-	/** From the first number in a row to the second. */
-	private const val COLUMN = 48
+	/** A glide shorter than this, in ticks, and slower than this, in blocks per second, is not a flight yet. */
+	private const val SHORT_GLIDE = 40
+	private const val SLOW_GLIDE = 15.0
+
+	/** In blocks above the ground: from where to where the instruction fades. Then how much is left of it, and how much it changes in one tick at most. */
+	private const val CLEAR_ABOVE = 14.0
+	private const val FAINT_BELOW = 2.0
+	private const val LEAST_CLEAR = 0.25
+	private const val CLARITY_STEP = 0.1
+	private const val FAINTEST = 0.05
+
+	/** Between the two columns of numbers. */
+	private const val COLUMN_GAP = 7
 
 	/** Room for the symbol before a height, and for the pointer beside the ribbon. */
 	private const val SYMBOL = 10

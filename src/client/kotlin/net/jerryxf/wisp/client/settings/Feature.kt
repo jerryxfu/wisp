@@ -176,6 +176,8 @@ object Features {
 			Option.Switch("sneak_switches", "Sneak in the air to cycle between modes", ElytraHud::sneakSwitches),
 			Option.Switch("numbers", "Display speed, heights, and elytra time left", ElytraHud::numbers),
 			Option.Switch("wear_sign", "Alert when your elytra is about to break", ElytraHud::wearSign),
+			Option.Switch("terrain_sign", "Alert when you are about to hit terrain", ElytraHud::terrainSign),
+			Option.Switch("stall_sign", "Alert when you are about to stall", ElytraHud::stallSign),
 			Option.Switch("path_marker", "Flight path marker", PathMarker::enabled),
 		),
 		elsewhere = listOf(elytraPace),
