@@ -200,20 +200,49 @@ internal class GroupRow(private val group: SettingGroup, context: RowContext) :
 internal class OptionRow(private val option: Option, private val context: RowContext) : Row(12, controls(option)) {
 	override val wantedHeight = 21
 	override val shade get() = Shade.LIGHT
-	override val gap get() = if (option is Option.Choice) 1 else super.gap
+	override val gap get() = if (option is Option.Choice) 1 else if (children().size > 1) ColumnsRow.GAP else super.gap
 
 	override fun apply() {
 		(children().singleOrNull() as? LineBox)?.apply()
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
-		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, right - left), left, contentYMiddle - 4, Colors.TEXT_MUTED)
+		var nameLeft = left
+		(option as? Option.Switch)?.color?.let { color ->
+			graphics.fill(left, contentYMiddle - 5, left + SWATCH, contentYMiddle - 5 + SWATCH, color)
+			graphics.outline(left, contentYMiddle - 5, SWATCH, SWATCH, Colors.CONTROL_BORDER)
+			nameLeft += SWATCH + 5
+		}
+		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, right - nameLeft), nameLeft, contentYMiddle - 4, Colors.TEXT_MUTED)
+	}
+
+	private companion object {
+		const val SWATCH = 9
+	}
+}
+
+/** What the two columns of switches below it are for. */
+internal class ColumnsRow(private val first: String, private val second: String, private val context: RowContext) : Row(12, emptyList()) {
+	override val wantedHeight = 17
+	override val shade get() = Shade.LIGHT
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		// Each ends where its switch ends.
+		val end = contentRight - 4
+		context.words.draw(graphics, font, first, end - SwitchButton.WIDTH - GAP - font.width(first) + 1, y + 6, Colors.TEXT)
+		context.words.draw(graphics, font, second, end - font.width(second) + 1, y + 6, Colors.TEXT)
+	}
+
+	companion object {
+		/** Between two switches, so that the names above them fit. */
+		const val GAP = 22
 	}
 }
 
 /** A feature has few choices, so they are all next to each other. */
 private fun controls(option: Option): List<AbstractWidget> =
-	if (option !is Option.Choice) listOf(control(option))
+	if (option is Option.Switch) listOfNotNull(SwitchButton(option), option.second?.let { SwitchButton(it) })
+	else if (option !is Option.Choice) listOf(control(option))
 	else option.labels.mapIndexed { index, label ->
 		SegmentButton({ label }, SegmentButton.widthFor(label, 6), CONTROL_HEIGHT, chosen = { option.get() == index }) { option.set(index) }
 	}

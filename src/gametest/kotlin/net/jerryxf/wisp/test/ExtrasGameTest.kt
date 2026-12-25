@@ -7,10 +7,14 @@ import net.fabricmc.fabric.api.message.v1.ServerMessageEvents
 import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.chat.ChatLock
+import net.jerryxf.wisp.client.menu.WispScreen
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.jerryxf.wisp.client.settings.SettingsFile
 import net.minecraft.client.gui.screens.ChatScreen
+import net.minecraft.world.entity.monster.Creeper
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** The chat lock, block markers and ESP. */
@@ -36,35 +40,106 @@ class ExtrasGameTest : FabricClientGameTest {
 			// --- ESP: near, further away and behind a wall --------------------------------------------
 			context.waitTicks(5)
 			val summon = "execute as @p at @s rotated ~ 0 run summon minecraft:"
-			for ((mob, place) in listOf("husk" to "^-2 ^ ^5", "cow" to "^2 ^ ^6", "husk" to "^-6 ^ ^28", "cow" to "^-12 ^ ^45", "husk" to "^4 ^ ^14")) {
+			for ((mob, place) in listOf("husk" to "^-2 ^ ^5", "cow" to "^2 ^ ^6", "husk" to "^-6 ^ ^28", "cow" to "^-12 ^ ^45", "husk" to "^4 ^ ^14", "chicken" to "^-2 ^ ^36", "sheep" to "^-20 ^ ^70")) {
 				world.server.runCommand("$summon$mob $place {NoAI:1b}")
 			}
 			world.server.runCommand("execute as @p at @s rotated ~ 0 run fill ^2 ^ ^11 ^6 ^3 ^11 minecraft:stone")
 			context.onClient {
 				EntityEsp.targets.addAll(EntityEsp.Target.entries)
 				EntityEsp.enabled = true
-				EntityEsp.style = EntityEsp.Style.SHAPE
 				EntityEsp.throughWalls = true
-				EntityEsp.range = 64
+				EntityEsp.labels = true
+				EntityEsp.tracers = false
+				EntityEsp.range = 128
 			}
 			context.waitTicks(30)
-			val (drawn, shapes) = context.fromClient { EntityEsp.lastDrawn to EntityEsp.lastShapes }
-			check(drawn >= 5 && shapes >= 5) { "$drawn drawn, $shapes with a shape" }
-			context.onClient { client -> client.gui.hud.chat.clearMessages(false) }
-			context.liveScreenshot("wisp-esp-shape")
-			context.onClient { EntityEsp.throughWalls = false }
-			context.waitTicks(10)
-			val inSight = context.fromClient { EntityEsp.lastShapes }
-			check(inSight == shapes - 1) { "only the one behind the wall should have no shape: $inSight instead of ${shapes - 1}" }
-			context.liveScreenshot("wisp-esp-shape-in-sight")
-			context.onClient {
-				EntityEsp.throughWalls = true
-				EntityEsp.style = EntityEsp.Style.BOX
-				EntityEsp.labels = true
-			}
-			context.waitTicks(10)
-			check(context.fromClient { EntityEsp.lastShapes == 0 && EntityEsp.lastDrawn == drawn }) { "as boxes there should be no shapes" }
+			val drawn = context.fromClient { EntityEsp.lastDrawn }
+			check(drawn >= 7) { "$drawn drawn" }
 			context.liveScreenshot("wisp-esp-box")
+			// The chicken and the furthest cow are more than 30 blocks away.
+			context.onClient { EntityEsp.range = 30 }
+			context.waitTicks(3)
+			check(context.fromClient { EntityEsp.lastDrawn } <= drawn - 3) { "the range does not count" }
+			context.onClient { EntityEsp.range = 128 }
+
+			// --- the strength of a box changes evenly, without jumps ----------------------------------
+			context.onClient {
+				EntityEsp.range = 128
+				EntityEsp.tracerRange = 64
+				val boxes = (0..1280).map { EntityEsp.strength(it / 10.0) }
+				val lines = (0..640).map { EntityEsp.tracerStrength(it / 10.0) }
+				check((boxes.zipWithNext() + lines.zipWithNext()).all { (a, b) -> kotlin.math.abs(a - b) < 0.05 }) { "it jumps" }
+				check(boxes[0] == 0.25 && boxes[100] == 1.0 && boxes[640] == 1.0 && boxes[960] in 0.59..0.61 && boxes[1280] in 0.199..0.201) { "boxes: ${listOf(0, 100, 640, 960, 1280).map(boxes::get)}" }
+				check(lines[0] == 1.0 && lines[100] == 1.0 && lines[240] in 0.62..0.65 && lines[480] in 0.25..0.29 && lines[640] in 0.199..0.201) { "tracers: ${listOf(0, 100, 240, 480, 640).map(lines::get)}" }
+			}
+
+			// --- one of every category, close together ------------------------------------------------
+			world.server.runCommand("kill @e[type=!player]")
+			world.server.runCommand("execute as @p at @s rotated ~ 0 run fill ^2 ^ ^11 ^6 ^3 ^11 minecraft:air")
+			val expected = listOf(
+				"zombie" to "HOSTILE", "enderman" to "NEUTRAL", "wolf" to "NEUTRAL", "cow" to "PASSIVE", "cod" to "AQUATIC", "axolotl" to "AQUATIC",
+				"villager" to "VILLAGERS", "oak_boat" to "VEHICLES", "chest_minecart" to "VEHICLES", "armor_stand" to "OTHER", "text_display" to "OTHER",
+			)
+			expected.forEachIndexed { index, (type, _) ->
+				val data = if (type == "text_display") "{text:\"Hologram\"}" else "{NoAI:1b,Silent:1b,Invulnerable:1b}"
+				world.server.runCommand("${summon}$type ^${8 - index * 1.6} ^${if (type == "text_display") 1 else 0} ^11 $data")
+			}
+			world.server.runCommand("${summon}item ^-1 ^ ^6 {Item:{id:\"minecraft:diamond\"},PickupDelay:32767}")
+			context.waitTicks(30)
+			val found = context.fromClient { client ->
+				client.level!!.entitiesForRendering().associate { it.typeHolder().registeredName.substringAfter(':') to EntityEsp.classify(it).name }
+			}
+			check(expected.all { (type, category) -> found[type] == category } && found["item"] == "ITEMS" && found["player"] == "PLAYERS") { "wrong categories: $found" }
+			check(context.fromClient { EntityEsp.lastDrawn } >= expected.size + 1) { "not all are drawn" }
+			context.onClient { client ->
+				fun open(type: String, distance: Double) = EntityEsp.openness(client.level!!.entitiesForRendering().first { it.typeHolder().registeredName.endsWith(":$type") }, distance)
+				check(open("zombie", 43.0) == 0.0 && open("zombie", 39.0) == 0.5 && open("zombie", 35.0) == 1.0) { "a zombie notices from 35 blocks: ${open("zombie", 39.0)}" }
+				check(listOf("cow", "enderman", "text_display").all { open(it, 24.0) == 0.0 && open(it, 20.0) == 0.5 && open(it, 16.0) == 1.0 }) { "the rest opens between 24 and 16" }
+			}
+			context.onClient { client -> EntityEsp.labels = false; client.gui.hud.chat.clearMessages(false) }
+			context.waitTicks(3)
+			context.liveScreenshot("wisp-esp-categories")
+			// Creepers at, before and out of the range where they notice, and then the same while sneaking.
+			world.server.runCommand("kill @e[type=!player]")
+			for ((index, distance) in listOf(14, 18, 20, 22, 26).withIndex()) world.server.runCommand("${summon}creeper ^${6 - index * 3} ^ ^$distance {NoAI:1b}")
+			context.waitTicks(30)
+			context.liveScreenshot("wisp-esp-opening")
+			fun creeper() = context.fromClient { client -> EntityEsp.openness(client.level!!.entitiesForRendering().first { it is Creeper }, 16.0) }
+			check(creeper() == 1.0) { "a creeper notices from 16 blocks" }
+			context.input.holdKey(InputConstants.KEY_LSHIFT)
+			context.waitTicks(20)
+			check(creeper() in 0.55..0.65) { "sneaking should make it 12.8 blocks: ${creeper()}" }
+			context.input.releaseKey(InputConstants.KEY_LSHIFT)
+			context.setScreen { WispScreen(null) }
+			context.waitTicks(2)
+			context.click("Expand", index = 2)
+			check(context.count("Collapse") == 1) { "ESP did not unfold" }
+			context.input.setCursorPos(740.0, 500.0) // over the list
+			context.input.scroll(-9.0)
+			context.waitTicks(2)
+			context.liveScreenshot("wisp-menu-esp")
+			// A category's tracers without its boxes, and the other way around.
+			context.click("Hostile mobs tracers")
+			context.click("Hostile mobs")
+			check(context.fromClient { EntityEsp.tracerTargets.toList() == listOf(EntityEsp.Target.HOSTILE) && EntityEsp.Target.HOSTILE !in EntityEsp.targets }) { "the two columns are not apart" }
+			context.onClient {
+				SettingsFile.saveIfChanged()
+				EntityEsp.tracers = false
+				SettingsFile.load()
+			}
+			check(context.fromClient { EntityEsp.tracerTargets.size } == 1) { "the tracers were not saved" }
+			context.setScreen { null }
+			context.waitTicks(5)
+			context.liveScreenshot("wisp-esp-tracers")
+			context.onClient {
+				// As a file from before 1.2.11 has it.
+				val path = SettingsFile.path
+				Files.writeString(path, """{"features":{"entity_boxes":{"tracers":true,"players":true,"hostile":true,"passive":false,"items":true}}}""")
+				SettingsFile.load()
+			}
+			check(context.fromClient { EntityEsp.tracerTargets.toSet() } == setOf(EntityEsp.Target.PLAYERS, EntityEsp.Target.HOSTILE, EntityEsp.Target.NEUTRAL, EntityEsp.Target.ITEMS)) { "old settings: ${EntityEsp.tracerTargets}" }
+			context.onClient { EntityEsp.tracers = false }
+			context.setScreen { null }
 			context.onClient { EntityEsp.enabled = false }
 		}
 		Wisp.logger.info("Wisp extras gametest passed")

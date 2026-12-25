@@ -5,148 +5,203 @@ import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.Entity
+import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.NeutralMob
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes
+import net.minecraft.world.entity.animal.AgeableWaterCreature
+import net.minecraft.world.entity.animal.axolotl.Axolotl
+import net.minecraft.world.entity.animal.fish.WaterAnimal
+import net.minecraft.world.entity.animal.nautilus.AbstractNautilus
+import net.minecraft.world.entity.animal.turtle.Turtle
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon
+import net.minecraft.world.entity.boss.wither.WitherBoss
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.monster.Enemy
+import net.minecraft.world.entity.monster.Phantom
+import net.minecraft.world.entity.monster.creaking.Creaking
+import net.minecraft.world.entity.monster.warden.Warden
+import net.minecraft.world.entity.npc.villager.AbstractVillager
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.entity.vehicle.VehicleEntity
 import net.minecraft.world.phys.AABB
 import java.util.EnumSet
 
 /**
- * Extrasensory perception: shows where players, mobs and items are. Only draws where [MasterSwitch] allows it.
+ * Extrasensory perception: boxes that show where players, mobs, items and the rest are. Only draws where [MasterSwitch] allows it.
  *
- * As a [Style.SHAPE] it is the outline the game itself draws around something that glows. That is made while the game
- * collects the entities, by `EntityRendererMixin`. What the game does not draw, because it is too far
- * away, gets the corners of a box instead.
+ * Also around what the game itself does not draw anymore: small mobs such as chickens are gone from 32 blocks on
+ * when the render distance is 8 chunks or less.
  */
 object EntityEsp : FrameListener {
 	const val MAX_RANGE = 512
 
-	enum class Target(val color: Int) {
-		PLAYERS(Colors.MAIN),
-		HOSTILE(Colors.RED_VIVID),
-		PASSIVE(Colors.GREEN_VIVID),
-		ITEMS(Colors.YELLOW_VIVID),
+	/** In menu order. The key is its name in the settings file and in the command. */
+	enum class Target(val label: String, val color: Int) {
+		PLAYERS("Players", Colors.MAIN),
+		HOSTILE("Hostile mobs", Colors.RED_VIVID),
+		NEUTRAL("Neutral mobs", Colors.ORANGE_VIVID),
+		PASSIVE("Passive mobs", Colors.GREEN_VIVID),
+		AQUATIC("Aquatic mobs", Colors.BLUE_VIVID),
+		VILLAGERS("Villagers", Colors.PINK_VIVID),
+		ITEMS("Dropped items", Colors.YELLOW_VIVID),
+		VEHICLES("Boats and minecarts", Colors.TEAL_VIVID),
+
+		/** Whatever fits nowhere else, so that nothing is ever missing. */
+		OTHER("Other", Colors.GRAY_LIGHT);
+
+		val key = name.lowercase()
 	}
 
-	enum class Style(val label: String) { SHAPE("Shape"), BOX("Box") }
-
 	var enabled = false
-	var style = Style.SHAPE
-	var tracers = false
 	var labels = false
 	var throughWalls = true
-	var range = 64
-	val targets: EnumSet<Target> = EnumSet.of(Target.PLAYERS, Target.HOSTILE)
+	var range = 128
+	var tracerRange = 64
+	val targets: EnumSet<Target> = EnumSet.of(Target.PLAYERS, Target.HOSTILE, Target.NEUTRAL)
+
+	/** What gets a line from the crosshair, with or without a box. */
+	val tracerTargets: EnumSet<Target> = EnumSet.noneOf(Target::class.java)
+
+	/** For all of them at once. Switched on, what has a box gets one. */
+	var tracers: Boolean
+		get() = tracerTargets.isNotEmpty()
+		set(on) {
+			if (!on) tracerTargets.clear() else if (tracerTargets.isEmpty()) tracerTargets.addAll(targets)
+		}
 
 	/** Entities highlighted in the most recent frame. */
 	@Volatile
 	var lastDrawn = 0
 		private set
 
-	/** How many of those had their own shape. */
-	var lastShapes = 0
-		private set
-
-	/** The ones the game drew an outline around in this frame. */
-	private val outlined = HashSet<Entity>()
-
-	private val running: Boolean get() = enabled && MasterSwitch.allowsRestricted
-
-	/** The color for the outline of this entity, or 0 for none. */
-	@JvmStatic
-	fun outline(entity: Entity): Int {
-		val target = shapeTarget(entity) ?: return 0
-		if (!throughWalls && !Sight.canSee(entity)) return 0
-		outlined += entity
-		return Draw.faded(target.color, visible(distance(entity)))
+	/**
+	 * How strong a box is, with its name, from 0 to 1. Up close it would be in the way, so it grows over the first blocks.
+	 * From half the range on it gets weaker, but it stays visible until the range ends.
+	 */
+	fun strength(distance: Double): Double {
+		val near = NEAR_LEAST + (1 - NEAR_LEAST) * (distance / NEAR).coerceIn(0.0, 1.0)
+		val half = range / 2.0
+		return near * (1 - (1 - LEAST) * ((distance - half) / half).coerceIn(0.0, 1.0))
 	}
 
-	/** Whether to draw it although the game knows that it is behind a wall. */
-	@JvmStatic
-	fun showsBehindWalls(entity: Entity): Boolean = throughWalls && shapeTarget(entity) != null
-
-	private fun shapeTarget(entity: Entity): Target? {
-		if (!running || style != Style.SHAPE || entity === Minecraft.getInstance().cameraEntity) return null
-		return classify(entity)?.takeIf { it in targets && distance(entity) <= range }
-	}
-
-	private fun distance(entity: Entity): Double =
-		Minecraft.getInstance().cameraEntity?.let { entity.position().distanceTo(it.position()) } ?: Double.MAX_VALUE
-
-	/** Full up to a third of the range, and then less and less. */
-	private fun visible(distance: Double): Double {
-		val part = distance / range
-		return if (part <= FULL) 1.0 else 1 - (1 - LEAST) * ((part - FULL) / (1 - FULL)).coerceAtMost(1.0)
+	/**
+	 * The same for a tracer. It is not in the way up close. Further away it soon gets weaker and then more slowly, because twice as far there
+	 * are about four times as many mobs, and all their lines come together at the crosshair.
+	 */
+	fun tracerStrength(distance: Double): Double {
+		if (distance <= NEAR) return 1.0
+		val left = 1 - ((distance - NEAR) / (tracerRange - NEAR)).coerceIn(0.0, 1.0)
+		return TRACER_LEAST + (1 - TRACER_LEAST) * left * left
 	}
 
 	override fun onFrame(frame: FrameContext) {
 		lastDrawn = 0
-		lastShapes = 0
-		if (running) draw(frame)
-		outlined.clear()
+		if (enabled && MasterSwitch.allowsRestricted) draw(frame)
 	}
 
 	private fun draw(frame: FrameContext) {
 		val self = frame.camera.entity()
 		val cameraPos = frame.camera.position()
+		// Mobs measure from feet to feet.
+		val feet = Minecraft.getInstance().player?.getPosition(frame.partialTick) ?: cameraPos
+		updateSneaking()
 		// Not the ones that are hidden because there are too many: thousands of boxes are as slow.
 		for (entity in CrashProtection.entitiesToDraw(frame.level)) {
-			if (entity === self) continue
-			val target = classify(entity) ?: continue
-			if (target !in targets) continue
+			// What the player rides would be a box around the player.
+			if (entity === self || entity === self?.vehicle) continue
+			val target = classify(entity)
+			if (target !in targets && target !in tracerTargets) continue
 
 			// Entities only move once per tick (20 Hz). Interpolating between the previous and
 			// current tick position keeps the box glued to the model at any frame rate.
 			val pos = entity.getPosition(frame.partialTick)
 			val distance = pos.distanceTo(cameraPos)
-			if (distance > range) continue
-			val box = entity.boundingBox.move(pos.subtract(entity.position()))
-			val color = Draw.faded(target.color, visible(distance))
+			val hasBox = target in targets && distance <= range
+			val hasTracer = target in tracerTargets && distance <= tracerRange
+			if (!hasBox && !hasTracer) continue
+			val box = entity.boundingBox.move(pos.subtract(entity.position())).orSmall()
+			val color = Draw.faded(target.color, strength(distance))
 
 			lastDrawn++
-			if (entity in outlined) lastShapes++
-			// Right in front of the player it would only be in the way.
-			else drawBox(box, if (distance < NEAR) Draw.faded(color, 0.4) else color, distance)
-			if (tracers) Draw.tracer(frame, box.center, color)
-			if (labels) {
+			if (hasBox) Draw.opening(box, color, openness(entity, pos.distanceTo(feet)), throughWalls = throughWalls)
+			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
+			if (hasBox && labels) {
 				val label = "${entity.name.string} ${"%.1f".format(distance)}m"
 				Draw.label(label, pos.add(0.0, box.ysize + 0.3, 0.0), color, Draw.labelScale(distance), throughWalls)
 			}
 		}
 	}
 
-	private fun drawBox(box: AABB, color: Int, distance: Double) {
-		// Far away the corners cannot be told apart, and a whole box is a lot less to draw.
-		if (distance < CORNERS) Draw.corners(box, color, throughWalls = throughWalls) else Draw.box(box, color, throughWalls = throughWalls)
+	/**
+	 * How far a box has opened into only its corners, from 0 to 1. For a hostile mob that says something: it is all
+	 * open from where the mob can notice the player. For the rest it is only to see better what is inside.
+	 */
+	fun openness(entity: Entity, distance: Double): Double {
+		val notices = if (classify(entity) == Target.HOSTILE) noticeRange(entity) else null
+		val open = if (notices == null) (CLOSED - distance) / (CLOSED - OPEN) else (notices * sneaking + OPENING - distance) / OPENING
+		return open.coerceIn(0.0, 1.0)
 	}
 
-	private fun classify(entity: Entity): Target? = when (entity) {
-		is Player -> Target.PLAYERS
-		is Enemy -> Target.HOSTILE
-		is ItemEntity -> Target.ITEMS
-		is LivingEntity -> Target.PASSIVE
+	/**
+	 * From how far this mob notices a player it can see, or null when that is not a matter of distance. The server does not
+	 * send it, so this is what the game gives that kind of mob. A plugin can have changed it.
+	 */
+	private fun noticeRange(entity: Entity): Double? = when (entity) {
+		is Warden, is Creaking, is EnderDragon, is WitherBoss -> null
+		is Phantom -> 64.0
+		is Mob -> {
+			@Suppress("UNCHECKED_CAST")
+			val type = entity.type as EntityType<out LivingEntity>
+			if (DefaultAttributes.hasSupplier(type)) DefaultAttributes.getSupplier(type).getBaseValue(Attributes.FOLLOW_RANGE) else null
+		}
 		else -> null
 	}
 
-	/** The outline shows through everything, so without that it has to be known what is in sight. Asked a few times per second. */
-	private object Sight {
-		private class Answer(val at: Int, val seen: Boolean)
+	/** What part of its range a mob still has: less while the player sneaks. It moves there evenly, or every box would jump. */
+	private var sneaking = 1.0
+	private var sneakingAt = 0L
 
-		private val answers = HashMap<Int, Answer>()
-
-		fun canSee(entity: Entity): Boolean {
-			val player = Minecraft.getInstance().player ?: return false
-			val now = player.tickCount
-			val known = answers[entity.id]
-			if (known != null && now - known.at in 0..4) return known.seen
-			if (answers.size > 2000) answers.clear()
-			return player.hasLineOfSight(entity).also { answers[entity.id] = Answer(now, it) }
-		}
+	private fun updateSneaking() {
+		val now = System.nanoTime()
+		val step = (now - sneakingAt) / 1e9 * (1 - SNEAKING) / SNEAK_SECONDS
+		sneakingAt = now
+		val goal = if (Minecraft.getInstance().player?.isDiscrete == true) SNEAKING else 1.0
+		sneaking = if (goal < sneaking) (sneaking - step).coerceAtLeast(goal) else (sneaking + step).coerceAtMost(goal)
 	}
 
-	private const val FULL = 0.33
-	private const val LEAST = 0.25
-	private const val NEAR = 4.0
-	private const val CORNERS = 32.0
+	/** The first that fits. An enderman is both neutral and an enemy for the game, and a turtle is an ordinary animal. */
+	fun classify(entity: Entity): Target = when (entity) {
+		is Player -> Target.PLAYERS
+		is NeutralMob -> Target.NEUTRAL
+		is Enemy -> Target.HOSTILE
+		is AbstractVillager -> Target.VILLAGERS
+		is WaterAnimal, is AgeableWaterCreature, is AbstractNautilus, is Axolotl, is Turtle -> Target.AQUATIC
+		is Mob -> Target.PASSIVE
+		is ItemEntity -> Target.ITEMS
+		is VehicleEntity -> Target.VEHICLES
+		// Also what lives for the game but is decoration, such as armor stands and mannequins.
+		else -> Target.OTHER
+	}
+
+	/** Some things have no size, such as most holograms. */
+	private fun AABB.orSmall(): AABB = if (size < 0.1) AABB.ofSize(center, 0.4, 0.4, 0.4) else this
+
+	private const val LEAST = 0.2
+	private const val NEAR = 10.0
+	private const val NEAR_LEAST = 0.25
+	private const val TRACER_LEAST = 0.2
+
+	/** From where to where a box opens when it is not about being noticed. */
+	private const val CLOSED = 24.0
+	private const val OPEN = 16.0
+
+	/** Over how many blocks before a hostile mob's range its box opens. */
+	private const val OPENING = 8.0
+
+	/** The game's own number. */
+	private const val SNEAKING = 0.8
+	private const val SNEAK_SECONDS = 0.25
 }

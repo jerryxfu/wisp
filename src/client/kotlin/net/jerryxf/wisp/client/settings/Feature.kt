@@ -29,7 +29,14 @@ sealed class Option(val key: String, val name: String) {
 	abstract fun write(): JsonElement
 	abstract fun read(json: JsonElement)
 
-	class Switch(key: String, name: String, val get: () -> Boolean, val set: (Boolean) -> Unit) : Option(key, name) {
+	/**
+	 * [color] is what it shows in the world, for a swatch in front of its name. [second] is a switch in a second column of the
+	 * same row. It has to be in [Feature.elsewhere] to be saved.
+	 */
+	class Switch(
+		key: String, name: String, val get: () -> Boolean, val set: (Boolean) -> Unit,
+		val color: Int? = null, val second: Switch? = null,
+	) : Option(key, name) {
 		constructor(key: String, name: String, property: KMutableProperty0<Boolean>) : this(key, name, property::get, property::set)
 
 		override val isOn get() = get()
@@ -120,8 +127,13 @@ class Feature(
 	val options: List<Option> = emptyList(),
 	/** Options that are somewhere else in the menu than under the feature. They are saved with it. */
 	val elsewhere: List<Option> = emptyList(),
+	/** For where several features are named in one line. */
+	val shortName: String = name,
 ) {
 	val enabled = Option.Switch("enabled", name, enabled)
+
+	/** What a search looks through, besides the name and description. */
+	val optionNames: List<String> get() = options.flatMap { listOfNotNull(it.name, (it as? Option.Switch)?.second?.name) }
 
 	/** Whether [MasterSwitch] lets it run here and now. */
 	val allowed: Boolean get() = if (needsPermission) MasterSwitch.allowsRestricted else MasterSwitch.allowsSafe
@@ -153,23 +165,22 @@ object Features {
 		),
 	)
 
+	/** Per category a switch for its boxes, and behind it one for its tracers. */
+	private val espTargets = EntityEsp.Target.entries.map { target ->
+		target(target.key, target.label, target, EntityEsp.targets, second = target("tracer_${target.key}", "${target.label} tracers", target, EntityEsp.tracerTargets))
+	}
+
 	val entityBoxes = Feature(
-		"entity_boxes", "ESP", "Extrasensory perception: outlines players, mobs and items.",
+		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around players, mobs and items.",
 		needsPermission = true, EntityEsp::enabled,
 		listOf(
-			Option.Choice(
-				"style", "Style", EntityEsp.Style.entries.map { it.label },
-				get = { EntityEsp.style.ordinal }, set = { EntityEsp.style = EntityEsp.Style.entries[it] },
-			),
 			Option.Switch("through_walls", "Through walls", EntityEsp::throughWalls),
-			Option.Switch("tracers", "Lines from the crosshair", EntityEsp::tracers),
 			Option.Switch("labels", "Name and distance", EntityEsp::labels),
-			Option.Slider("range", "Range", EntityEsp::range, 1..EntityEsp.MAX_RANGE, step = 8, unit = "blocks"),
-			target("players", "Players", EntityEsp.Target.PLAYERS),
-			target("hostile", "Hostile mobs", EntityEsp.Target.HOSTILE),
-			target("passive", "Other mobs", EntityEsp.Target.PASSIVE),
-			target("items", "Dropped items", EntityEsp.Target.ITEMS),
-		),
+			Option.Slider("range", "Box range", EntityEsp::range, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
+			Option.Slider("tracer_range", "Tracer range", EntityEsp::tracerRange, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
+		) + espTargets,
+		elsewhere = espTargets.mapNotNull { it.second },
+		shortName = "ESP",
 	)
 
 	val blockMarks = Feature(
@@ -234,9 +245,10 @@ object Features {
 
 	val all = groups.flatMap { it.second }
 
-	private fun target(key: String, name: String, target: EntityEsp.Target) = Option.Switch(
+	private fun target(key: String, name: String, target: EntityEsp.Target, chosen: MutableSet<EntityEsp.Target>, second: Option.Switch? = null) = Option.Switch(
 		key, name,
-		get = { target in EntityEsp.targets },
-		set = { if (it) EntityEsp.targets.add(target) else EntityEsp.targets.remove(target) },
+		get = { target in chosen },
+		set = { if (it) chosen.add(target) else chosen.remove(target) },
+		color = target.color, second = second,
 	)
 }

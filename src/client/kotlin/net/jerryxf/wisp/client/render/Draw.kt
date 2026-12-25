@@ -29,14 +29,18 @@ object Draw {
 	/** To stay readable far away, where it would otherwise get as small as everything else. */
 	fun labelScale(distance: Double): Float = (0.5 * max(1.0, distance / 14)).toFloat()
 
-	/** Only the corners of a box, so that what is inside stays easy to see. */
-	fun corners(box: AABB, color: Int, lineWidth: Float = 2f, throughWalls: Boolean = false) {
-		val length = min(min(box.xsize, box.ysize), box.zsize) * 0.3
+	/** A box that is [open] from 0 to 1. At 1 only its corners are left, so that what is inside stays easy to see. */
+	fun opening(box: AABB, color: Int, open: Double, lineWidth: Float = 2f, throughWalls: Boolean = false) {
+		if (open <= 0) return box(box, color, lineWidth = lineWidth, throughWalls = throughWalls)
+		val shortest = min(min(box.xsize, box.ysize), box.zsize) * 0.3
+		// From both ends, so half of an edge is all of it.
+		fun length(edge: Double) = edge / 2 + (min(shortest, edge / 2) - edge / 2) * open
+		val along = Vec3(length(box.xsize), length(box.ysize), length(box.zsize))
 		for (x in 0..1) for (y in 0..1) for (z in 0..1) {
 			val corner = Vec3(if (x == 0) box.minX else box.maxX, if (y == 0) box.minY else box.maxY, if (z == 0) box.minZ else box.maxZ)
-			line(corner, corner.add(length * (1 - 2 * x), 0.0, 0.0), color, lineWidth, throughWalls)
-			line(corner, corner.add(0.0, length * (1 - 2 * y), 0.0), color, lineWidth, throughWalls)
-			line(corner, corner.add(0.0, 0.0, length * (1 - 2 * z)), color, lineWidth, throughWalls)
+			line(corner, corner.add(along.x * (1 - 2 * x), 0.0, 0.0), color, lineWidth, throughWalls)
+			line(corner, corner.add(0.0, along.y * (1 - 2 * y), 0.0), color, lineWidth, throughWalls)
+			line(corner, corner.add(0.0, 0.0, along.z * (1 - 2 * z)), color, lineWidth, throughWalls)
 		}
 	}
 

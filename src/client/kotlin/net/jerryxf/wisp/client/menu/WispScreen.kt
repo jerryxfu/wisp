@@ -161,7 +161,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 		list = addRenderableWidget(RowList(minecraft, right - listLeft, 0, listLeft, bodyTop))
 		features = Features.all.map { feature ->
-			Section(feature, FeatureRow(feature, list.rowWidth, this, pageOf(feature)?.let { { openPage(it) } }), feature.options.map { OptionRow(it, this) })
+			Section(feature, FeatureRow(feature, list.rowWidth, this, pageOf(feature)?.let { { openPage(it) } }), optionRows(feature))
 		}
 		groups = Baritone.groups.map { group ->
 			Section(group, GroupRow(group, this), group.settings.map { SettingRow(it, list.rowWidth, this) })
@@ -177,6 +177,13 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		addRenderableWidget(FlatButton("Done", SIDEBAR_WIDTH, 19) { onClose() }).setPosition(left, height - 27)
 		refresh()
 		list.setScrollAmount(scroll)
+	}
+
+	/** The options, with what the columns are for above the first that has two. */
+	private fun optionRows(feature: Feature): List<Row> {
+		val rows = feature.options.map<Option, Row> { OptionRow(it, this) }
+		val columns = feature.options.indexOfFirst { it is Option.Switch && it.second != null }
+		return if (columns < 0) rows else rows.take(columns) + ColumnsRow("Boxes", "Tracers", this) + rows.drop(columns)
 	}
 
 	private fun openPage(opened: Page) {
@@ -234,7 +241,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	override fun isUnfolded(owner: Any): Boolean = foldedInSearch[owner] ?: (owner in unfolded || isUnfoldedBySearch(owner))
 
 	private fun isUnfoldedBySearch(owner: Any): Boolean = when (owner) {
-		is Feature -> owner.options.any { words.touch(it.name) }
+		is Feature -> owner.optionNames.any(words::touch)
 		// A group is only in the list with what was found in it.
 		else -> !words.isEmpty
 	}
@@ -324,7 +331,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	}
 
 	private fun matches(feature: Feature): Boolean =
-		words.match(listOf(feature.name, feature.description) + feature.options.map { it.name })
+		words.match(listOf(feature.name, feature.description) + feature.optionNames)
 
 	/** The group with only the settings that match. Unlike a feature it can be too long to show whole. */
 	private fun found(section: Section): Section? {
@@ -436,7 +443,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			Place.UNLISTED -> "$server is not on your safelist"
 			Place.UNKNOWN -> "This server has no address to list"
 		}
-		val restricted = Features.all.filter { it.needsPermission }.joinToString(", ") { it.name }
+		val restricted = Features.all.filter { it.needsPermission }.joinToString(", ") { it.shortName }
 		val (detail, color) = when {
 			MasterSwitch.mode == Mode.ALL_OFF -> "No feature runs." to Colors.GRAY
 			MasterSwitch.mode == Mode.ALL_ON && !ServerAccess.trusted -> "Everything may run, until you leave." to Colors.RED

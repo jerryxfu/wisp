@@ -139,7 +139,11 @@ internal class ChoiceButton(private val option: Option.Choice) :
  * changes it. Switched on but not [allowed] to run, it is a darker blue.
  */
 internal class SwitchButton(private val option: Option.Switch, private val allowed: () -> Boolean = { true }) :
-	AbstractButton(0, 0, 28, 14, Component.literal(option.name)) {
+	AbstractButton(0, 0, WIDTH, 14, Component.literal(option.name)) {
+
+	companion object {
+		const val WIDTH = 28
+	}
 
 	override fun onPress(input: InputWithModifiers) = option.set(!option.get())
 

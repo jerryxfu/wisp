@@ -161,7 +161,7 @@ class WispClientGameTest : FabricClientGameTest {
 
 		context.input.pressKey(MenuAccess.key)
 		context.waitForScreen(WispScreen::class.java)
-		context.click("ESP")
+		context.click("Extrasensory perception (ESP)")
 		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
 		context.liveScreenshot("wisp-menu-singleplayer")
 		context.click("Expand")
@@ -191,7 +191,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.click("Collapse all")
 		check(context.count("Expand") == Features.all.count { it.options.isNotEmpty() }) { "collapse all left something open" }
 		context.click("Search")
-		context.input.typeChars("esp walls cross")
+		context.input.typeChars("esp walls dropped")
 		context.waitTick()
 		check(context.count("Collapse") == 1 && context.count("Expand") == 0) { "the search should leave only ESP, unfolded" }
 		context.liveScreenshot("wisp-menu-search")
@@ -221,7 +221,7 @@ class WispClientGameTest : FabricClientGameTest {
 			EntityEsp.targets.clear()
 			SettingsFile.load()
 		}
-		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == 4 && PacketFilter.include.size == 2) { "settings did not load back" }
+		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == EntityEsp.Target.entries.size && PacketFilter.include.size == 2) { "settings did not load back" }
 
 		// A damaged file is kept aside and changes nothing.
 		context.onClient {

@@ -82,20 +82,14 @@ object WispCommand {
 			.then(flag("tracers", EntityEsp::tracers))
 			.then(flag("labels", EntityEsp::labels))
 			.then(flag("walls", EntityEsp::throughWalls))
-			.then(
-				literal("range").then(
-					argument("blocks", IntegerArgumentType.integer(1, EntityEsp.MAX_RANGE)).executes {
-						EntityEsp.range = IntegerArgumentType.getInteger(it, "blocks")
-						say(it, "esp range = ${EntityEsp.range}")
-					}
-				)
-			)
+			.then(blocks("range", EntityEsp::range))
+			.then(blocks("tracer_range", EntityEsp::tracerRange))
 
 		// /wisp esp target players|hostile|passive|items toggles one category.
 		val target = literal("target")
 		for (kind in EntityEsp.Target.entries) {
 			target.then(
-				literal(kind.name.lowercase()).executes {
+				literal(kind.key).executes {
 					if (!EntityEsp.targets.remove(kind)) EntityEsp.targets.add(kind)
 					say(it, "esp targets = ${EntityEsp.targets.joinToString { t -> t.name.lowercase() }}")
 				}
@@ -103,6 +97,13 @@ object WispCommand {
 		}
 		return node.then(target)
 	}
+
+	private fun blocks(name: String, range: KMutableProperty0<Int>): Node = literal(name).then(
+		argument("blocks", IntegerArgumentType.integer(1, EntityEsp.MAX_RANGE)).executes {
+			range.set(IntegerArgumentType.getInteger(it, "blocks"))
+			say(it, "esp $name = ${range.get()}")
+		}
+	)
 
 	private fun mark(): Node = literal("mark")
 		.executes { ctx ->

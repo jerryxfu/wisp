@@ -2,7 +2,6 @@ package net.jerryxf.wisp.client.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import net.jerryxf.wisp.client.protect.CrashProtection;
-import net.jerryxf.wisp.client.render.EntityEsp;
 import net.jerryxf.wisp.client.render.WorldRender;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -18,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Gives Wisp a once-per-frame callback while the level is being extracted for rendering, and lets
- * {@link CrashProtection} and {@link EntityEsp} choose which entities are.
+ * {@link CrashProtection} choose which entities are.
  *
  * <p>{@code extract} ends by calling {@code extractGizmos()}, which hands all gizmos collected
  * during this frame to the renderer. Injecting right before that call means anything drawn from
@@ -45,14 +44,5 @@ public abstract class LevelExtractorMixin {
 	)
 	private Iterable<Entity> wisp$limitEntities(Iterable<Entity> all) {
 		return this.level == null ? all : CrashProtection.entitiesToDraw(this.level);
-	}
-
-	/** The game leaves out what is behind walls, and then there is no outline to see through them. */
-	@ModifyExpressionValue(
-		method = "isEntityVisible",
-		at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/LevelRenderer;isSectionCompiledAndVisible(Lnet/minecraft/core/BlockPos;J)Z")
-	)
-	private boolean wisp$showBehindWalls(boolean visible, Entity entity) {
-		return visible || EntityEsp.showsBehindWalls(entity);
 	}
 }

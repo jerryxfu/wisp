@@ -64,12 +64,33 @@ whatever is closest, the edge of the screen or the crosshair. The flight path ma
 
 ## ESP
 
-Extrasensory perception: players are light blue, hostile mobs red, other mobs green and dropped items yellow. The further away, the more it fades.
+Extrasensory perception: boxes around players, mobs, items and the rest. The square in front of a category in the menu is its color.
 
-- `Shape` is the outline of the mob itself, the one the game draws around what glows. Too far away for the game to draw it, it is a box.
-- `Box` is only the corners of a box, and see-through right in front of you.
+| Category | What is in it |
+|---|---|
+| Hostile mobs | What attacks on sight, also in water |
+| Neutral mobs | What only attacks when provoked, such as endermen, wolves, bees and iron golems |
+| Aquatic mobs | Fish, squid, dolphins, axolotls, turtles and nautiluses |
+| Passive mobs | All other mobs |
+| Villagers | Also wandering traders |
+| Boats and minecarts | Also those with a chest |
+| Other | Whatever fits nowhere else: armor stands, holograms, item frames, arrows, experience orbs |
 
-Without `Through walls` only what is in sight gets an outline.
+The closer you get, the more a box opens into only its corners. For most things that happens between 24 and 16 blocks, but for a hostile mob it
+means something: **once its box is only corners, it can notice you.** That is 16 blocks for a creeper or skeleton, 35 for a zombie and
+100 for a ghast. Sneaking makes it a fifth less, and the boxes follow. The mob still has to see you, so behind a wall it only means close enough.
+The server does not tell these ranges, so they are the game's normal ones, and a plugin can have changed them. Wardens, creakings, the wither
+and the ender dragon have other ways to find you, so their boxes open like the rest.
+
+Over the last 10 blocks towards you they fade to a quarter of their strength, with their name, to not be in the way. From half the `Box range` on they
+fade to 20%, and then they are gone where it ends, at 128 blocks until you change it.
+
+Every category has a switch for its boxes and one for its tracers, the lines from the crosshair. You can have either without the other. Tracers have a
+`Tracer range` of their own, 64 blocks until you change it. They are clear up to 10 blocks, soon get weaker, and are at 20% where the range ends.
+
+The game itself stops drawing small mobs early, so you can see a box without its
+mob: with a render distance of 8 chunks or less, a chicken is gone from 32 blocks on, and a sheep from 66. To see the mobs further away,
+raise `Entity Distance` in the game's video settings.
 
 ## Block markers
 
@@ -246,9 +267,9 @@ same settings as the menu. A flag without a value toggles it.
 | `/wisp layout` | Move the parts of the display |
 | `/wisp mode auto\|safe\|on\|off` | Master switch |
 | `/wisp esp` | Toggle ESP |
-| `/wisp esp tracers\|labels\|walls [true\|false]` | Lines from the crosshair, name and distance labels, draw through walls |
-| `/wisp esp target players\|hostile\|passive\|items` | Toggle a category |
-| `/wisp esp range <blocks>` | Maximum distance |
+| `/wisp esp tracers\|labels\|walls [true\|false]` | Tracers for everything that has a box, name and distance labels, draw through walls |
+| `/wisp esp target <category>` | Toggle a category |
+| `/wisp esp range\|tracer_range <blocks>` | How far boxes or tracers reach |
 | `/wisp mark` | Mark or unmark the block you are looking at; `/wisp mark clear` removes all |
 | `/wisp chat off\|on` | Stop sending chat messages, or send them again |
 | `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
@@ -285,7 +306,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
 | `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel` and `ProtectionPanel`, the panels in the inventory |
-| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `EntityRendererMixin` (outlines), `MinecraftMixin` (Shift and a middle click) |
+| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
 To add something to the display, draw it through a `GuardedElement`, and give it a `HudPart` in `HudLayout` to make it movable.

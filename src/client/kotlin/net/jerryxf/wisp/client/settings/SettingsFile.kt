@@ -13,6 +13,7 @@ import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketKinds
+import net.jerryxf.wisp.client.render.EntityEsp
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -50,12 +51,28 @@ object SettingsFile {
 		attempt("protection_panel_open") { json.get("protection_panel_open")?.let { ProtectionPanel.unfolded = it.asBoolean } }
 		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
+		attempt("esp categories") { (features.get(Features.entityBoxes.id) as? JsonObject)?.let(::splitCategories) }
 		for (feature in Features.all) {
 			val values = features.get(feature.id) as? JsonObject ?: continue
 			for (option in feature.options + feature.elsewhere + feature.enabled) {
 				val value = values.get(option.key) ?: continue
 				attempt("${feature.id}.${option.key}") { option.read(value) }
 			}
+		}
+	}
+
+	/** What older files have in one, so that everything stays on or off as it was. */
+	private fun splitCategories(esp: JsonObject) {
+		fun isOn(key: String) = esp.get(key)?.asBoolean == true
+		// Before 1.2.8 these mobs were hostile or "other".
+		if (esp.has("passive") && !esp.has("neutral")) {
+			esp.addProperty("neutral", isOn("passive") || isOn("hostile"))
+			esp.addProperty("aquatic", isOn("passive"))
+			esp.addProperty("villagers", isOn("passive"))
+		}
+		// Before 1.2.11 there was one switch for all tracers.
+		if (esp.has("tracers")) for (target in EntityEsp.Target.entries) {
+			if (!esp.has("tracer_${target.key}")) esp.addProperty("tracer_${target.key}", isOn("tracers") && isOn(target.key))
 		}
 	}
 

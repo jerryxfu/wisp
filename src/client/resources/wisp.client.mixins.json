@@ -6,7 +6,6 @@
 		"ClientLevelMixin",
 		"ConnectScreenMixin",
 		"ConnectionMixin",
-		"EntityRendererMixin",
 		"LevelExtractorMixin",
 		"MinecraftMixin",
 		"ParticleEngineMixin",
