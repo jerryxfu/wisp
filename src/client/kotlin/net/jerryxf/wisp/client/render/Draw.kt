@@ -67,10 +67,18 @@ object Draw {
 		Gizmos.line(start, target, color, lineWidth).setAlwaysOnTop()
 	}
 
-	/** Text that always faces the camera. */
+	/**
+	 * Text that always faces the camera, just above [at]. The game hangs it below the point it gets, so a label that
+	 * grows with [scale] would otherwise come down over what it belongs to.
+	 */
 	fun label(text: String, at: Vec3, color: Int, scale: Float = 0.5f, throughWalls: Boolean = false) {
-		Gizmos.billboardText(text, at, TextGizmo.Style.forColorAndCentered(color).withScale(scale)).onTop(throughWalls)
+		val top = at.add(0.0, (LETTER_HEIGHT + LABEL_GAP) * scale / 16.0, 0.0)
+		Gizmos.billboardText(text, top, TextGizmo.Style.forColorAndCentered(color).withScale(scale)).onTop(throughWalls)
 	}
 
 	private fun GizmoProperties.onTop(enabled: Boolean): GizmoProperties = if (enabled) setAlwaysOnTop() else this
+
+	/** In pixels of the font. There are 16 to a block at scale 1. */
+	private const val LETTER_HEIGHT = 8
+	private const val LABEL_GAP = 5
 }

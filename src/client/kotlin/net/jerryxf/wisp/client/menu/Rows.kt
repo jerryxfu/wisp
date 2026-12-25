@@ -198,7 +198,7 @@ internal class GroupRow(private val group: SettingGroup, context: RowContext) :
 
 /** One option of an unfolded feature. */
 internal class OptionRow(private val option: Option, private val context: RowContext) : Row(12, controls(option)) {
-	override val wantedHeight = 21
+	override val wantedHeight = if ((option as? Option.Choice)?.steps != null) StepSlider.HEIGHT + 7 else 21
 	override val shade get() = Shade.LIGHT
 	override val gap get() = if (option is Option.Choice) 1 else if (children().size > 1) ColumnsRow.GAP else super.gap
 
@@ -243,11 +243,16 @@ internal class ColumnsRow(private val first: String, private val second: String,
 private fun controls(option: Option): List<AbstractWidget> =
 	if (option is Option.Switch) listOfNotNull(SwitchButton(option), option.second?.let { SwitchButton(it) })
 	else if (option !is Option.Choice) listOf(control(option))
-	else option.labels.mapIndexed { index, label ->
-		SegmentButton({ label }, SegmentButton.widthFor(label, 6), CONTROL_HEIGHT, chosen = { option.get() == index }) { option.set(index) }
+	else {
+		val slider = option.steps?.let { StepSlider(it, isChosen = { option.get() == 0 }) { option.set(0) } }
+		val buttons = option.labels.mapIndexed { index, label ->
+			SegmentButton({ label }, SegmentButton.widthFor(label, 6), CONTROL_HEIGHT, chosen = { option.get() == index }) { option.set(index) }
+		}
+		if (slider == null) buttons else listOf(slider) + buttons.drop(1)
 	}
 
 private fun control(option: Option): AbstractWidget = when (option) {
+	is Option.Steps -> StepSlider(option, isChosen = { true }) {}
 	is Option.Switch -> SwitchButton(option)
 	is Option.Slider -> OptionSlider(option)
 	is Option.Choice -> ChoiceButton(option)

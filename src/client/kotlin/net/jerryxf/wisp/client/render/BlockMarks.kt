@@ -4,8 +4,7 @@ import net.jerryxf.wisp.client.menu.Colors
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
-import net.minecraft.resources.ResourceKey
-import net.minecraft.world.level.Level
+import net.minecraft.core.GlobalPos
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 import net.minecraft.world.phys.HitResult
@@ -25,13 +24,11 @@ object BlockMarks : FrameListener {
 	/** The last seconds, in which it fades. */
 	private const val FADE = 3.0
 
-	private class Mark(val dimension: ResourceKey<Level>?, val since: Long)
-
-	private val marks = LinkedHashMap<BlockPos, Mark>()
+	/** When each was marked. The same place in another dimension is another block. */
+	private val marks = LinkedHashMap<GlobalPos, Long>()
 
 	var enabled = true
 	var throughWalls = true
-	var shiftClick = true
 	var distance = true
 
 	/** How long one stays. Also counts for the ones that are there. */
@@ -41,9 +38,9 @@ object BlockMarks : FrameListener {
 
 	/** Adds the position, or removes it if it was already marked. Returns true when it is now marked. */
 	fun toggle(pos: BlockPos): Boolean {
-		val key = pos.immutable()
+		val key = GlobalPos(Minecraft.getInstance().level?.dimension() ?: return false, pos.immutable())
 		if (marks.remove(key) != null) return false
-		marks[key] = Mark(Minecraft.getInstance().level?.dimension(), System.nanoTime())
+		marks[key] = System.nanoTime()
 		return true
 	}
 
@@ -60,22 +57,23 @@ object BlockMarks : FrameListener {
 	/** The key that picks a block, which is the middle mouse button. True with Shift: then it marks the block, and the game should not pick it. */
 	@JvmStatic
 	fun onPickKey(): Boolean {
-		if (!enabled || !shiftClick || !MasterSwitch.allowsSafe || !Minecraft.getInstance().hasShiftDown()) return false
+		if (!enabled || !MasterSwitch.allowsSafe || !Minecraft.getInstance().hasShiftDown()) return false
 		aimed()?.let(::toggle)
 		return true
 	}
 
 	override fun onFrame(frame: FrameContext) {
 		val now = System.nanoTime()
-		fun left(mark: Mark) = seconds - (now - mark.since) / 1e9
+		fun left(since: Long) = seconds - (now - since) / 1e9
 		marks.values.removeIf { left(it) <= 0 }
 		if (!enabled || !MasterSwitch.allowsSafe) return
-		for ((pos, mark) in marks) {
-			if (mark.dimension != frame.level.dimension()) continue
-			val color = Draw.faded(Colors.PURPLE_VIVID, (left(mark) / FADE).coerceIn(0.0, 1.0))
+		for ((place, since) in marks) {
+			if (place.dimension != frame.level.dimension()) continue
+			val pos = place.pos
+			val color = Draw.faded(Colors.PURPLE_VIVID, (left(since) / FADE).coerceIn(0.0, 1.0))
 			Draw.block(pos, color, fillAlpha = 0.25f, throughWalls = throughWalls)
 			val away = Vec3.atCenterOf(pos).distanceTo(frame.camera.position())
-			if (distance && away > 6) Draw.label("${away.roundToInt()} m", Vec3.atCenterOf(pos).add(0.0, 1.0, 0.0), Draw.faded(Colors.TEXT, (left(mark) / FADE).coerceIn(0.0, 1.0)), Draw.labelScale(away), throughWalls)
+			if (distance && away > 6) Draw.label("${away.roundToInt()} m", Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), Draw.faded(Colors.TEXT, (left(since) / FADE).coerceIn(0.0, 1.0)), Draw.labelScale(away), throughWalls)
 		}
 	}
 }

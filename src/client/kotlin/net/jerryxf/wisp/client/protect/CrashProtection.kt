@@ -131,6 +131,8 @@ object CrashProtection {
 		val all = level.entitiesForRendering()
 		if (!running || level.entityCount <= maxEntities) {
 			hiddenEntities = 0
+			// Not to keep entities in memory that are long gone.
+			chosen = emptySet()
 			chosenIn = null
 			return all
 		}

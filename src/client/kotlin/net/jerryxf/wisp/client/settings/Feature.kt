@@ -4,7 +4,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonPrimitive
 import net.jerryxf.wisp.client.chat.ChatLock
+import net.jerryxf.wisp.client.flight.ElytraGuide
 import net.jerryxf.wisp.client.flight.ElytraHud
+import net.jerryxf.wisp.client.flight.PaceSlider
 import net.jerryxf.wisp.client.flight.PathMarker
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.PacketPanel
@@ -61,8 +63,11 @@ sealed class Option(val key: String, val name: String) {
 		override fun read(json: JsonElement) = set(json.asInt.coerceIn(limits))
 	}
 
-	/** One of a few named choices. Saved by name, so that the order can change. */
-	class Choice(key: String, name: String, val labels: List<String>, val get: () -> Int, val set: (Int) -> Unit) : Option(key, name) {
+	/**
+	 * One of a few named choices. Saved by name, so that the order can change. With [steps] the first choice is not a button but
+	 * a slider, and moving that also chooses it.
+	 */
+	class Choice(key: String, name: String, val labels: List<String>, val get: () -> Int, val set: (Int) -> Unit, val steps: Steps? = null) : Option(key, name) {
 		override fun write() = JsonPrimitive(labels[get()].lowercase())
 		override fun read(json: JsonElement) {
 			val index = labels.indexOfFirst { it.equals(json.asString, ignoreCase = true) }
@@ -70,9 +75,23 @@ sealed class Option(val key: String, val name: String) {
 		}
 	}
 
+	/** A few steps between two ends, which have a name. [stepName] is what the one that is chosen is called. It has to be in [Feature.elsewhere] to be saved. */
+	class Steps(
+		key: String, name: String, val get: () -> Int, val set: (Int) -> Unit,
+		val count: Int, val start: String, val end: String, val stepName: () -> String,
+		/** From the first step to the last, also in between. */
+		val color: (step: Float) -> Int,
+	) : Option(key, name) {
+		override fun write() = JsonPrimitive(get())
+		override fun read(json: JsonElement) = set(json.asInt.coerceIn(0, count - 1))
+	}
+
 	/** Edited as one line of text. */
 	sealed class Line(key: String, name: String) : Option(key, name) {
 		abstract val text: String
+
+		/** Shown in the box while there is no text. */
+		open val empty: String get() = "none"
 
 		/** Whether [typed] makes sense. If it does not, nothing changes. */
 		abstract fun accept(typed: String): Boolean
@@ -92,8 +111,8 @@ sealed class Option(val key: String, val name: String) {
 		}
 	}
 
-	/** A list of short texts, separated by commas. */
-	class Words(key: String, name: String, private val list: MutableList<String>) : Line(key, name) {
+	/** A list of short texts, separated by commas. [empty] says what it means when there are none. */
+	class Words(key: String, name: String, private val list: MutableList<String>, override val empty: String = "none") : Line(key, name) {
 		override val text get() = list.joinToString(", ")
 
 		override fun accept(typed: String): Boolean {
@@ -133,7 +152,7 @@ class Feature(
 	val enabled = Option.Switch("enabled", name, enabled)
 
 	/** What a search looks through, besides the name and description. */
-	val optionNames: List<String> get() = options.flatMap { listOfNotNull(it.name, (it as? Option.Switch)?.second?.name) }
+	val optionNames: List<String> get() = options.flatMap { listOfNotNull(it.name, (it as? Option.Switch)?.second?.name, (it as? Option.Choice)?.steps?.name) }
 
 	/** Whether [MasterSwitch] lets it run here and now. */
 	val allowed: Boolean get() = if (needsPermission) MasterSwitch.allowsRestricted else MasterSwitch.allowsSafe
@@ -141,27 +160,33 @@ class Feature(
 
 /** Every feature, in menu order. Adding one here gives it a row in the menu and a place in the settings file. */
 object Features {
+	private val elytraPace = Option.Steps(
+		"pace", "Height or speed", { ElytraHud.pace }, { ElytraHud.pace = it },
+		ElytraGuide.PACES, start = "more height", end = "more speed", stepName = { ElytraHud.paceName }, color = PaceSlider::color,
+	)
+
 	val elytraGuide = Feature(
-		"elytra_guide", "Elytra flight directors", "Shows where to look to gain height or glide far.",
+		"elytra_guide", "Elytra flight directors", "Shows where to look to gain height, go fast or glide far.",
 		needsPermission = false, ElytraHud::enabled,
 		listOf(
 			Option.Choice(
 				"mode", "Mode", ElytraHud.Mode.entries.map { it.label },
-				get = { ElytraHud.mode.ordinal }, set = { ElytraHud.mode = ElytraHud.Mode.entries[it] },
+				get = { ElytraHud.mode.ordinal }, set = { ElytraHud.mode = ElytraHud.Mode.entries[it] }, steps = elytraPace,
 			),
-			Option.Switch("sneak_switches", "Sneak in the air to cycle between modes.", ElytraHud::sneakSwitches),
-			Option.Switch("numbers", "Display speed, heights, and elytra time left.", ElytraHud::numbers),
-			Option.Switch("wear_sign", "Alert when the elytra is almost worn out", ElytraHud::wearSign),
+			Option.Switch("sneak_switches", "Sneak in the air to cycle between modes", ElytraHud::sneakSwitches),
+			Option.Switch("numbers", "Display speed, heights, and elytra time left", ElytraHud::numbers),
+			Option.Switch("wear_sign", "Alert when your elytra is about to break", ElytraHud::wearSign),
 			Option.Switch("path_marker", "Flight path marker", PathMarker::enabled),
 		),
+		elsewhere = listOf(elytraPace),
 	)
 
 	val serverHealth = Feature(
-		"server_health", "Server health display", "Shows how fast the server runs, and says when it hangs.",
+		"server_health", "Server health display", "Shows some server metrics and detects hangs.",
 		needsPermission = false, ServerHealth::enabled,
 		listOf(
 			Option.Switch("line", "TPS and ping", ServerHealth::line),
-			Option.Switch("signs", "Signs when it hangs or is gone", ServerHealth::signs),
+			Option.Switch("signs", "Alert on a hang or when the connection is lost", ServerHealth::signs),
 		),
 	)
 
@@ -171,11 +196,11 @@ object Features {
 	}
 
 	val entityBoxes = Feature(
-		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around players, mobs and items.",
+		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around entities and lines to them.",
 		needsPermission = true, EntityEsp::enabled,
 		listOf(
 			Option.Switch("through_walls", "Through walls", EntityEsp::throughWalls),
-			Option.Switch("labels", "Name and distance", EntityEsp::labels),
+			Option.Switch("labels", "Show name and distance", EntityEsp::labels),
 			Option.Slider("range", "Box range", EntityEsp::range, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
 			Option.Slider("tracer_range", "Tracer range", EntityEsp::tracerRange, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
 		) + espTargets,
@@ -184,12 +209,11 @@ object Features {
 	)
 
 	val blockMarks = Feature(
-		"block_marks", "Block markers", "Highlights a block for a while with Shift and a middle click.",
+		"block_marks", "Block markers", "Highlights a block for a while with Shift + middle click.",
 		needsPermission = false, BlockMarks::enabled,
 		listOf(
-			Option.Switch("shift_click", "Shift + middle click marks a block", BlockMarks::shiftClick),
-			Option.Slider("seconds", "Gone after", BlockMarks::seconds, BlockMarks.SECONDS_RANGE, step = 10, unit = "seconds"),
-			Option.Switch("distance", "Show how far away it is", BlockMarks::distance),
+			Option.Slider("seconds", "Remove after", BlockMarks::seconds, BlockMarks.SECONDS_RANGE, step = 10, unit = "seconds"),
+			Option.Switch("distance", "Show distance", BlockMarks::distance),
 			Option.Switch("through_walls", "Through walls", BlockMarks::throughWalls),
 		),
 	)
@@ -199,9 +223,9 @@ object Features {
 	val delayAllReceived = Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS)
 
 	val packetControl = Feature(
-		"packet_control", "Packet control", "Delays, holds or drops the packets you choose on the Packets page.",
+		"packet_control", "Packet control", "Delays, holds or drops packets you choose.",
 		needsPermission = true, PacketTap::control,
-		listOf(Option.Switch("panel", "Panels in the inventory", PacketPanel::enabled)),
+		listOf(Option.Switch("panel", "Show panels in the inventory", PacketPanel::enabled)),
 		elsewhere = listOf(delayAllSent, delayAllReceived),
 	)
 
@@ -209,13 +233,13 @@ object Features {
 		"packet_log", "Packet recorder", "Remembers the latest packets for /wisp packets. Changes nothing.",
 		needsPermission = false, PacketLog::enabled,
 		listOf(
-			Option.Words("include", "Only record these", PacketFilter.include),
+			Option.Words("include", "Only record these", PacketFilter.include, empty = "all"),
 			Option.Words("exclude", "Never record these", PacketFilter.exclude),
 		),
 	)
 
 	val chatLock = Feature(
-		"chat_lock", "Chat lock", "Does not send your chat messages until you click on them. Commands still work.",
+		"chat_lock", "Chat lock", "Prevents you from accidentally sending chat messages unless you click on them. Commands still work.",
 		needsPermission = false, ChatLock::enabled,
 	)
 
@@ -226,7 +250,7 @@ object Features {
 
 	/** Its options are on the Client page. */
 	val crashProtection = Feature(
-		"crash_protection", "Crash protection", "Leaves out what is too much to draw.",
+		"crash_protection", "Crash protection", "Hides excessive entities to prevent your game from crashing.",
 		needsPermission = false, CrashProtection::enabled,
 		elsewhere = listOf(
 			maxEntities,

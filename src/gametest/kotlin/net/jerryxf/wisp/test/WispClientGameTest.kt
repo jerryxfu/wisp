@@ -168,7 +168,14 @@ class WispClientGameTest : FabricClientGameTest {
 		context.click("Glide")
 		check(ElytraHud.mode == ElytraHud.Mode.GLIDE) { "clicking a mode did not choose it" }
 		context.liveScreenshot("wisp-menu-modes")
-		context.click("Height")
+		// The slider goes back to speed. A click in its middle is the middle step.
+		context.click("Height or speed")
+		check(ElytraHud.mode == ElytraHud.Mode.SPEED && ElytraHud.pace == 2) { "clicking the slider chose ${ElytraHud.mode}, ${ElytraHud.pace}" }
+		context.input.pressKey(InputConstants.KEY_LEFT)
+		context.input.pressKey(InputConstants.KEY_LEFT)
+		context.waitTick()
+		check(ElytraHud.pace == 0 && ElytraHud.paceName == "Height") { "the arrow keys should move the slider: ${ElytraHud.pace}" }
+		context.liveScreenshot("wisp-menu-modes-height")
 		context.click("Collapse")
 		context.input.setCursorPos(427.0, 400.0) // over the list
 		context.input.scroll(-20.0)
@@ -216,12 +223,26 @@ class WispClientGameTest : FabricClientGameTest {
 		check("set_time" in Files.readString(SettingsFile.path)) { "settings were not saved" }
 		context.onClient {
 			PacketFilter.clear()
+			ElytraHud.pace = 4
 			EntityEsp.enabled = false
 			EntityEsp.range = 8
 			EntityEsp.targets.clear()
 			SettingsFile.load()
 		}
-		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == EntityEsp.Target.entries.size && PacketFilter.include.size == 2) { "settings did not load back" }
+		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == EntityEsp.Target.entries.size && PacketFilter.include.size == 2 && ElytraHud.pace == 0) { "settings did not load back" }
+
+		// Files from before 1.3.0, where height was a mode of its own.
+		val now = Files.readString(SettingsFile.path)
+		for ((old, expected) in listOf("height" to 0, "speed" to 1)) context.onClient {
+			ElytraHud.pace = 4
+			Files.writeString(SettingsFile.path, """{"features":{"elytra_guide":{"mode":"$old"}}}""")
+			SettingsFile.load()
+			check(ElytraHud.mode == ElytraHud.Mode.SPEED && ElytraHud.pace == expected) { "$old became ${ElytraHud.mode}, ${ElytraHud.pace}" }
+		}
+		context.onClient {
+			Files.writeString(SettingsFile.path, now)
+			SettingsFile.load()
+		}
 
 		// A damaged file is kept aside and changes nothing.
 		context.onClient {

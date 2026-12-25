@@ -146,6 +146,9 @@ private fun page(context: ClientGameTestContext) {
 	context.input.resizeWindow(1600, 1000)
 	context.waitTicks(3)
 	context.search("")
+	// The most used settings are unfolded from the start, so the button folds those first.
+	context.click("Collapse all")
+	check(context.count("Expand") == groups.size) { "collapse all left something open" }
 	context.click("Expand all")
 	check(context.count("Collapse") == groups.size) { "expand all left something closed" }
 	context.liveScreenshot("wisp-baritone-large")

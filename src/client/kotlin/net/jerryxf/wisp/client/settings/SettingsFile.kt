@@ -51,6 +51,7 @@ object SettingsFile {
 		attempt("protection_panel_open") { json.get("protection_panel_open")?.let { ProtectionPanel.unfolded = it.asBoolean } }
 		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
+		attempt("elytra mode") { (features.get(Features.elytraGuide.id) as? JsonObject)?.let(::joinModes) }
 		attempt("esp categories") { (features.get(Features.entityBoxes.id) as? JsonObject)?.let(::splitCategories) }
 		for (feature in Features.all) {
 			val values = features.get(feature.id) as? JsonObject ?: continue
@@ -73,6 +74,18 @@ object SettingsFile {
 		// Before 1.2.11 there was one switch for all tracers.
 		if (esp.has("tracers")) for (target in EntityEsp.Target.entries) {
 			if (!esp.has("tracer_${target.key}")) esp.addProperty("tracer_${target.key}", isOn("tracers") && isOn(target.key))
+		}
+	}
+
+	/** Before 1.3.0 height was a mode of its own, and speed lost no height. */
+	private fun joinModes(elytra: JsonObject) {
+		if (elytra.has("pace")) return
+		when (elytra.get("mode")?.asString) {
+			"height" -> {
+				elytra.addProperty("mode", "speed")
+				elytra.addProperty("pace", 0)
+			}
+			"speed" -> elytra.addProperty("pace", 1)
 		}
 	}
 

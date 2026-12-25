@@ -37,6 +37,13 @@ class HudPart(
 
 	val isMoved: Boolean get() = spot != null
 
+	/** Where it is until it is moved, for a part that belongs beside it. */
+	fun home(screenWidth: Int, screenHeight: Int): ScreenRectangle {
+		val (width, height) = size(screenHeight)
+		val (left, top) = home(screenWidth, screenHeight, width, height)
+		return ScreenRectangle(left, top, width, height)
+	}
+
 	/** Where it is now, always as a whole on the screen. */
 	fun place(screenWidth: Int, screenHeight: Int): ScreenRectangle {
 		val (width, height) = size(screenHeight)

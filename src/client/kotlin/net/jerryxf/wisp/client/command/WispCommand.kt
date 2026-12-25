@@ -85,7 +85,7 @@ object WispCommand {
 			.then(blocks("range", EntityEsp::range))
 			.then(blocks("tracer_range", EntityEsp::tracerRange))
 
-		// /wisp esp target players|hostile|passive|items toggles one category.
+		// /wisp esp target players|hostile|... toggles one category.
 		val target = literal("target")
 		for (kind in EntityEsp.Target.entries) {
 			target.then(
@@ -111,6 +111,7 @@ object WispCommand {
 			val added = BlockMarks.toggle(pos)
 			if (added) BlockMarks.enabled = true
 			say(ctx, "${if (added) "marked" else "unmarked"} ${pos.toShortString()} (${BlockMarks.count} total)")
+			if (added) warnIfOffHere(ctx, Features.blockMarks) else 1
 		}
 		.then(literal("clear").executes { say(it, "cleared ${BlockMarks.clear()} marks") })
 		.then(flag("walls", BlockMarks::throughWalls))
@@ -121,6 +122,8 @@ object WispCommand {
 		.then(literal("off").executes {
 			ChatLock.enabled = true
 			say(it, "chat is off: messages are not sent until you click on them")
+			// With the master switch on All off they are sent after all.
+			warnIfOffHere(it, Features.chatLock)
 		})
 		.then(literal("on").executes {
 			ChatLock.enabled = false

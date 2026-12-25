@@ -4,6 +4,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.flight.ElytraGuide.Boost
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.hud.Alerts
 import net.jerryxf.wisp.client.hud.GuardedElement
@@ -24,7 +25,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.Direction
 import net.minecraft.util.Mth
-import net.minecraft.world.entity.HumanoidArm
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.phys.HitResult
@@ -47,10 +47,7 @@ import kotlin.math.sin
 object ElytraHud {
 	/** The colors are ones that mean nothing else here: green is on target, yellow and orange are a turn, red is trouble. */
 	enum class Mode(val label: String, val color: Int) {
-		/** Up and down, to gain height. See [ElytraGuide]. */
-		HEIGHT("Height", Colors.PURPLE_VIVID),
-
-		/** Up and down as well, but to go fast without losing height. */
+		/** Up and down, to gain height or to go fast: [pace] says how much of each. See [ElytraGuide]. */
 		SPEED("Speed", Colors.PINK_VIVID),
 
 		/** One flat range, to go far without doing much. */
@@ -61,7 +58,24 @@ object ElytraHud {
 	}
 
 	var enabled = true
-	var mode = Mode.HEIGHT
+	var mode = Mode.SPEED
+		set(value) {
+			field = value
+			slider.show()
+		}
+
+	/** Where the slider of [Mode.SPEED] is: from 0, the most height, to the last of [ElytraGuide.PACES], the most speed. */
+	var pace = 3
+		set(value) {
+			field = value.coerceIn(0, ElytraGuide.PACES - 1)
+			slider.show()
+		}
+
+	/** All the way to the left it is about height, and has that name. */
+	val paceName: String get() = if (pace == 0) "Height" else Mode.SPEED.label
+	val paceColor: Int get() = PaceSlider.color(pace.toFloat())
+
+	private val slider = PaceSlider()
 
 	/** Whether sneaking in the air goes to the next [mode]. Sneaking does nothing else while gliding. */
 	var sneakSwitches = true
@@ -74,6 +88,9 @@ object ElytraHud {
 
 	private var gliding = false
 	private var sneaking = false
+
+	/** Whether letting go of the sneak key goes to the next mode. Not after scrolling, then it was for that. */
+	private var switchOnRelease = false
 	private var speed = 0.0
 
 	/** Blocks above the ground right below, or null over the void. */
@@ -109,7 +126,7 @@ object ElytraHud {
 	/** The angles to look at, positive down, or null in [Mode.OFF]. */
 	val range: ClosedFloatingPointRange<Float>?
 		get() = when (mode) {
-			Mode.HEIGHT, Mode.SPEED -> guide.from..guide.to
+			Mode.SPEED -> guide.from..guide.to
 			Mode.GLIDE -> ElytraGuide.FLAT
 			Mode.OFF -> null
 		}
@@ -119,22 +136,30 @@ object ElytraHud {
 
 	/** The name of the mode, in parentheses while it cannot do its thing: an [alert], or gaining height before going fast. */
 	val modeName: String
-		get() = if (alert != null || mode == Mode.SPEED && !guide.isFast) "(${mode.label})" else mode.label
+		get() {
+			val name = if (mode == Mode.SPEED) paceName else mode.label
+			return if (alert != null || mode == Mode.SPEED && pace > 0 && !guide.isFast) "($name)" else name
+		}
 
 	/** How close the next turn is, from 0 to 1. Null in modes without turns and while holding. */
 	val nextTurn: Float? get() = if (hasTurns) guide.turn else null
 
-	private val hasTurns: Boolean get() = mode == Mode.HEIGHT || mode == Mode.SPEED
+	/** Whether a firework would help. It goes by how the player flies, not by whether they have any. */
+	val boost: Boost
+		get() = if (hasTurns) guide.boost else if (speed > ElytraGuide.FIREWORK_SPEED) Boost.DONT else Boost.CAN
+
+	private val hasTurns: Boolean get() = mode == Mode.SPEED
 
 	val numbersPart = HudPart(
 		"elytra_numbers", "Elytra numbers", isOn = { enabled },
-		size = { 48 to 5 * LINE + 7 },
-		// Beside the hotbar, just right of the chat, and above the offhand slot while that is there.
+		size = { COLUMN + SYMBOL + Minecraft.getInstance().font.width("0000") to 2 * LINE + 7 },
+		// As far left of the crosshair as the angle is right of it, and halfway the instruction.
 		home = { screenWidth, screenHeight, width, height ->
-			screenWidth / 2 - HOTBAR_SIDE - 9 - width to screenHeight - 4 - height - if (hasOffhandSlot()) OFFHAND_SLOT else 0
+			screenWidth / 2 - (screenHeight * ANGLE_PART).roundToInt() - width to
+				instructionPart.home(screenWidth, screenHeight).let { it.top() + ((20 * plateSize()).roundToInt() - height) / 2 }
 		},
 		sample = { graphics, part ->
-			drawNumbers(graphics, Minecraft.getInstance().font, part, Mode.HEIGHT.label, Mode.HEIGHT.color, Numbers(30.0, 98, 159, 126, Tops.Trend.HIGHER, ElytraTime(378, exact = true)), 0f)
+			drawNumbers(graphics, Minecraft.getInstance().font, part, if (mode == Mode.SPEED) paceName else mode.label, modeColor, Numbers(30.0, 98, 159, 126, Tops.Trend.HIGHER, ElytraTime(378, exact = true)), 0f)
 		},
 	)
 
@@ -151,11 +176,18 @@ object ElytraHud {
 
 	val instructionPart = HudPart(
 		"elytra_instruction", "Elytra instruction", isOn = { enabled },
-		size = { ((Minecraft.getInstance().font.width("DESCEND") + 11) * plateSize()).roundToInt() to (20 * plateSize()).roundToInt() },
+		size = {
+			val plate = (Minecraft.getInstance().font.width("DESCEND") + 11 + BoostIcon.ROOM) * plateSize()
+			// Also in the modes without the slider, or the instruction would move when the mode changes.
+			max(plate.roundToInt(), PaceSlider.WIDTH) to (20 * plateSize()).roundToInt() + SLIDER_GAP + PaceSlider.HEIGHT
+		},
 		home = { screenWidth, screenHeight, width, height ->
 			screenWidth / 2 - width / 2 to min(screenHeight / 2 + (screenHeight * BELOW_PART).roundToInt(), screenHeight - HOTBAR - height)
 		},
-		sample = { graphics, part -> plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), inside = true, turn = 0.4f) },
+		sample = { graphics, part ->
+			val below = plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), inside = true, turn = 0.4f, Boost.DONT)
+			PaceSlider.draw(graphics, middle(part), below + SLIDER_GAP, pace.toFloat(), visible = 1.0)
+		},
 	)
 
 	val wearPart = HudPart(
@@ -185,9 +217,17 @@ object ElytraHud {
 		if (starting) {
 			guide.start()
 			tops.start(player.y)
-		} else if (sneakSwitches && sneak != sneaking && (sneak || minecraft.options.toggleCrouch().get())) {
+			slider.show()
+			switchOnRelease = false
+		} else if (sneakSwitches) {
 			// With sneaking set to toggle, every press changes the key's state and none is a release.
-			mode = Mode.entries[(mode.ordinal + 1) % Mode.entries.size]
+			val toggles = minecraft.options.toggleCrouch().get()
+			if (sneak != sneaking && (sneak || toggles)) switchOnRelease = true
+			// Only on letting go, because until then it can still be for scrolling.
+			if (switchOnRelease && (if (toggles) !minecraft.hasShiftDown() else !sneak)) {
+				switchOnRelease = false
+				mode = Mode.entries[(mode.ordinal + 1) % Mode.entries.size]
+			}
 		}
 		sneaking = sneak
 
@@ -200,13 +240,25 @@ object ElytraHud {
 
 		// Also in the other modes, so that it knows where the player is when it is switched on.
 		val room = player.y - max(ground ?: player.level().minY.toDouble(), groundAhead(player))
-		guide.update(speed, player.deltaMovement.y * TICKS_PER_SECOND, room, fast = mode == Mode.SPEED)
+		guide.update(speed, player.deltaMovement.y * TICKS_PER_SECOND, room, pace)
 		val wanted = range ?: return
 		lastFrom = from
 		lastTo = to
 		from = if (starting) wanted.start else Mth.approach(from, wanted.start, SLIDE)
 		to = if (starting) wanted.endInclusive else Mth.approach(to, wanted.endInclusive, SLIDE)
 	}
+
+	/** The mouse wheel, [up] or down. With Shift in the air it moves the slider, and true keeps it from changing the hotbar slot. */
+	@JvmStatic
+	fun onScroll(up: Boolean): Boolean {
+		if (!gliding || mode != Mode.SPEED || !Minecraft.getInstance().hasShiftDown()) return false
+		switchOnRelease = false
+		pace += if (up) 1 else -1
+		slider.onMove()
+		return true
+	}
+
+	private val modeColor: Int get() = if (mode == Mode.SPEED) paceColor else mode.color
 
 	private fun groundBelow(player: LocalPlayer): Double? {
 		val level = player.level()
@@ -236,7 +288,7 @@ object ElytraHud {
 		val pitch = player.getViewXRot(partialTick)
 
 		val values = Numbers(speed, Mth.floor(player.y), height, Mth.floor(tops.height), tops.trend, time)
-		drawNumbers(graphics, font, numbersPart.place(screenWidth, screenHeight), modeName, mode.color, values, nextTurn ?: 0f)
+		drawNumbers(graphics, font, numbersPart.place(screenWidth, screenHeight), modeName, modeColor, values, nextTurn ?: 0f)
 
 		val angles = anglePart.place(screenWidth, screenHeight)
 		drawPitch(graphics, font, angles, pitch)
@@ -247,15 +299,24 @@ object ElytraHud {
 		if (instruction != null) {
 			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
 			val inside = pitch in shown
-			below = plate(graphics, font, instruction.name, middle(plate), plate.top(), inside, nextTurn) + 4
+			below = plate(graphics, font, instruction.name, middle(plate), plate.top(), inside, nextTurn, boost) + 4
 			drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, inside)
 			drawNext(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown)
 		}
-		alert?.let {
-			// In a small window the name of the held item is right there, and this is when one reaches for a firework.
-			val fits = below + 15 <= screenHeight - HOTBAR
-			sign(graphics, font, it.text, middle(plate), if (fits) below else plate.top() - 4 - 15, Colors.RED_DARK, Colors.RED)
+		val alert = alert
+		var alertFits = true
+		if (mode == Mode.SPEED) {
+			// In a small window the name of the held item is right under it, and this is when one reaches for a firework. Then
+			// the alert takes the place of the slider, but not while that is being used.
+			val fits = below + PaceSlider.HEIGHT + SLIDER_GAP + 15 <= screenHeight - HOTBAR
+			val isHeld = Minecraft.getInstance().hasShiftDown()
+			if (alert == null || fits || isHeld || slider.wasMoved) {
+				slider.draw(graphics, middle(plate), below, isHeld)
+				below += PaceSlider.HEIGHT + SLIDER_GAP
+				alertFits = fits
+			}
 		}
+		if (alertFits) alert?.let { sign(graphics, font, it.text, middle(plate), below, Colors.RED_DARK, Colors.RED) }
 		time?.takeIf { wearSign && it.seconds < LOW_TIME }?.let { drawWear(graphics, font, wearPart.place(screenWidth, screenHeight), it) }
 		PathMarker.draw(graphics, partialTick)
 	}
@@ -269,34 +330,33 @@ object ElytraHud {
 	/** What the numbers beside the crosshair say. */
 	private class Numbers(val speed: Double, val y: Int, val height: Int?, val top: Int, val trend: Tops.Trend, val time: ElytraTime?)
 
-	/** The mode and the numbers under each other. [turn] is how close the next turn is. */
+	/** The mode and the numbers in two columns: speed, heights, and under those what the elytra has left. [turn] is how close the next turn is. */
 	private fun drawNumbers(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, mode: String, modeColor: Int, values: Numbers, turn: Float) {
-		var y = part.top()
-
-		/** The next line, with [room] before the text for a symbol. Returns where that starts. */
-		fun line(text: String, color: Int = Colors.TEXT, room: Int = 0): Int {
-			val left = part.lineUp(room + font.width(text), graphics.guiWidth())
-			graphics.text(font, text, left + room, y, color)
-			y += LINE
-			return left
+		if (!numbers) {
+			graphics.text(font, mode, part.lineUp(font.width(mode), graphics.guiWidth()), part.top(), modeColor)
+			return
 		}
-		line(mode, modeColor)
-		if (!numbers) return
-		line("${values.speed.roundToInt()} m/s", turnColor(turn))
-		line("Y ${values.y}")
-		val height = line(values.height?.toString() ?: "-", room = SYMBOL)
-		shaded(graphics) { color -> triangle(graphics, height + 3, y - LINE + 2, 1, color) }
+		val left = part.left()
+		val right = left + COLUMN
+		val top = part.top()
+		graphics.text(font, mode, left, top, modeColor)
+		graphics.text(font, "${values.speed.roundToInt()} m/s", right, top, turnColor(turn))
+
+		graphics.text(font, "Y ${values.y}", left, top + LINE, Colors.TEXT)
+		graphics.text(font, values.height?.toString() ?: "-", right + SYMBOL, top + LINE, Colors.TEXT)
+		shaded(graphics) { color -> triangle(graphics, right + 3, top + LINE + 2, 1, color) }
+
+		values.time?.let { graphics.text(font, "$it", left, top + 2 * LINE, timeColor(it.seconds)) }
 		val trend = when (values.trend) {
 			Tops.Trend.NONE -> Colors.TEXT
 			Tops.Trend.HIGHER -> Colors.GREEN_VIVID
 			Tops.Trend.LOWER -> Colors.RED_VIVID
 		}
-		val top = line("${values.top}", trend, room = SYMBOL)
+		graphics.text(font, "${values.top}", right + SYMBOL, top + 2 * LINE, trend)
 		shaded(graphics, trend) { color ->
-			graphics.fill(top, y - LINE, top + 7, y - LINE + 1, color)
-			triangle(graphics, top + 3, y - LINE + 2, 1, color)
+			graphics.fill(right, top + 2 * LINE, right + 7, top + 2 * LINE + 1, color)
+			triangle(graphics, right + 3, top + 2 * LINE + 2, 1, color)
 		}
-		values.time?.let { line("$it", timeColor(it.seconds)) }
 	}
 
 	/** The exact angle, where the ribbon has its pointer. It stays there when the ribbon is gone. */
@@ -312,20 +372,17 @@ object ElytraHud {
 	// A small GUI scale or a large window has room to spare.
 	private fun radius(screenHeight: Int): Int = max(WHEEL_RADIUS, (screenHeight * WHEEL_PART).roundToInt())
 
-	/** Whether the game shows the slot of the other hand on the left of the hotbar. */
-	private fun hasOffhandSlot(): Boolean =
-		Minecraft.getInstance().player?.let { !it.offhandItem.isEmpty && it.mainArm == HumanoidArm.RIGHT } == true
-
 	/** One and a half times as large, or the nearest size at which the letters stay sharp. */
 	private fun plateSize(): Float = Minecraft.getInstance().window.guiScale.let { (it * 1.5).roundToInt().toFloat() / it }
 
-	/** The instruction, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
-	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, inside: Boolean, turn: Float?): Int {
+	/** The instruction and whether to use a firework, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
+	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, inside: Boolean, turn: Float?, boost: Boost): Int {
 		val size = plateSize()
 		graphics.pose().pushMatrix()
 		graphics.pose().translate(x.toFloat(), top.toFloat())
 		graphics.pose().scale(size, size)
-		val width = sign(graphics, font, text, 0, 0, if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN)
+		val width = sign(graphics, font, text, 0, 0, if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN, room = BoostIcon.ROOM)
+		BoostIcon.draw(graphics, width - width / 2 - 5 - BoostIcon.WIDTH, 3, boost)
 		if (turn != null) {
 			val left = -width / 2
 			graphics.fill(left, 17, left + width, 20, SHADOW)
@@ -457,17 +514,13 @@ object ElytraHud {
 	/** Degrees beside the range that still count as holding it. */
 	private const val NEAR = 5f
 
-	/** In blocks. A dive goes about this far. */
-	private const val LOOK_AHEAD = 160
+	/** In blocks. At full speed that is less than 4 seconds away. */
+	private const val LOOK_AHEAD = 200
 	private const val STEP = 8
 
 	/** Half the size of the ribbon: this part of the height of the screen, but never smaller than [WHEEL_RADIUS]. */
 	private const val WHEEL_PART = 0.13
 	private const val WHEEL_RADIUS = 48
-
-	/** From the middle of the screen to the end of the hotbar, and the height of the offhand slot beside it. */
-	private const val HOTBAR_SIDE = 91
-	private const val OFFHAND_SLOT = 23
 
 	/** From the middle of the screen to the ribbon, as a part of its height. */
 	private const val ANGLE_PART = 0.223
@@ -481,6 +534,9 @@ object ElytraHud {
 	/** From one number to the next. */
 	private const val LINE = 11
 
+	/** From the first number in a row to the second. */
+	private const val COLUMN = 48
+
 	/** Room for the symbol before a height, and for the pointer beside the ribbon. */
 	private const val SYMBOL = 10
 	private const val POINTER = 6
@@ -491,6 +547,9 @@ object ElytraHud {
 
 	/** How much of the wheel a degree takes, in radians. In the middle it comes to 2 pixels or more. */
 	private const val TURN_PER_DEGREE = 2.0 / WHEEL_RADIUS
+
+	/** From the instruction to the slider. */
+	private const val SLIDER_GAP = 4
 
 	/** How many degrees up and down the ribbon shows. The last few are too faint to count. */
 	private const val REACH = PI / 2 / TURN_PER_DEGREE - 4

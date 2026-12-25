@@ -25,7 +25,7 @@ object ProtectionPanel : SidePanel<Pair<String, Pair<String, Int>>>(
 	override val edge get() = if (hidden > 0) Colors.ORANGE else Colors.MAIN
 
 	/** Without protection the numbers are still right, but the slider does nothing. Folded, what is hidden is all that matters. */
-	override val title get() = if (!CrashProtection.enabled) "Protection is off" to true else if (!unfolded && hidden > 0) "${CrashProtection.count(hidden)} hidden" to true else super.title
+	override val title get() = if (!CrashProtection.enabled || !Features.crashProtection.allowed) "Protection is off" to true else if (!unfolded && hidden > 0) "${CrashProtection.count(hidden)} hidden" to true else super.title
 
 	override fun height(item: Pair<String, Pair<String, Int>>) = 15
 

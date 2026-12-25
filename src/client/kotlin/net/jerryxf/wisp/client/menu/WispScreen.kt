@@ -84,7 +84,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 	/** The ones in the list now. */
 	private var shown = emptyList<Section>()
-	private var foldButtons = emptyList<FlatButton>()
+	/** Folds everything while anything is unfolded, and otherwise unfolds everything. */
+	private lateinit var foldButton: FlatButton
 	private lateinit var list: RowList
 	private lateinit var addServer: AddServerRow
 	private lateinit var listServer: FlatButton
@@ -122,13 +123,9 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		}
 
 		val listLeft = left + SIDEBAR_WIDTH + 6
-		foldButtons = listOf(
-			FlatButton("Expand all", 66) { foldAll(unfold = true) },
-			FlatButton("Collapse all", 74) { foldAll(unfold = false) },
-		)
-		foldButtons[0].setPosition(listLeft, bodyTop)
-		foldButtons[1].setPosition(listLeft + 70, bodyTop)
-		foldButtons.forEach(::addRenderableWidget)
+		// Wide enough for both of its texts.
+		foldButton = addRenderableWidget(FlatButton("", 74) { foldAll(unfold = !anyUnfolded) })
+		foldButton.setPosition(listLeft, bodyTop)
 		search = EditBox(font, right - 120, bodyTop, 120, CONTROL_HEIGHT, search, Component.literal("Search")).also {
 			it.setHint(Component.literal("Search").withStyle(EditBox.SEARCH_HINT_STYLE))
 			it.setResponder { typed ->
@@ -230,8 +227,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			x += widths[index] + 1
 		}
 		modes = ScreenRectangle(start - 1, BANNER_TOP + 5, right - 6 - start + 2, CONTROL_HEIGHT + 2)
-		listServer = addRenderableWidget(FlatButton("", modes.width()) { toggleThisServer() })
-		listServer.setPosition(modes.left(), modes.bottom() + 3)
+		listServer = addRenderableWidget(FlatButton("", 0) { toggleThisServer() })
 		if (hasBaritone) {
 			val switch = addRenderableWidget(SwitchButton(Option.Switch("baritone", "Baritone may run", Baritone::enabled)))
 			switch.setPosition(right - 6 - switch.width, BANNER_BOTTOM + 1 + (STRIP_HEIGHT - switch.height) / 2)
@@ -298,7 +294,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 				else -> shown.flatMap(::rowsOf)
 			}.ifEmpty { listOf(NoteRow(noMatch(), list.rowWidth)) }
 		)
-		foldButtons.forEach { it.visible = page != Page.SERVER && page != Page.CLIENT }
+		foldButton.visible = page != Page.SERVER && page != Page.CLIENT
+		foldButton.message = Component.literal(if (anyUnfolded) "Collapse all" else "Expand all")
 		updateListServer()
 	}
 
@@ -402,6 +399,9 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private fun updateListServer() {
 		listServer.visible = ServerAccess.place == Place.LISTED || ServerAccess.place == Place.UNLISTED
 		listServer.message = Component.literal(if (ServerAccess.place == Place.LISTED) "Remove from safelist" else "Allow on this server")
+		// Only as wide as its text, or it makes one big block with the choices above it.
+		listServer.width = font.width(listServer.message) - 1 + 14
+		listServer.setPosition(modes.right() - listServer.width, modes.bottom() + 3)
 	}
 
 	private fun toggleThisServer() {

@@ -38,12 +38,10 @@ class LayoutGameTest : FabricClientGameTest {
 			context.waitForScreen(LayoutScreen::class.java)
 			context.liveScreenshot("wisp-layout")
 
-			// --- the numbers make room for the offhand slot -----------------------------------------
+			// --- the numbers are as far left as the angle is right, beside the instruction ----------
 			val home = context.place(ElytraHud.numbersPart)
-			world.server.runCommand("item replace entity @p weapon.offhand with minecraft:firework_rocket 16")
-			context.waitTicks(5)
-			context.liveScreenshot("wisp-layout-offhand")
-			check(context.place(ElytraHud.numbersPart).let { it.top() == home.top() - 23 && it.left() == home.left() }) { "the numbers cover the offhand slot" }
+			val beside = context.place(ElytraHud.instructionPart)
+			check(home.right() == 800 - context.place(ElytraHud.anglePart).left() && home.top() >= beside.top() && home.bottom() <= beside.bottom()) { "the numbers are not beside the instruction: $home, $beside" }
 
 			// --- to the bottom right, where it sticks to the edges and lines up with them -----------
 			val line = ServerHealth.linePart
@@ -70,7 +68,7 @@ class LayoutGameTest : FabricClientGameTest {
 
 			// --- the same share of the screen in another window and at another GUI scale -------------
 			// Close to the crosshair, where it is the distance to that which counts.
-			context.drag(numbers, 290, 219)
+			context.drag(numbers, 290, 236)
 			val large = context.place(numbers)
 			context.onClient { it.options.guiScale().set(4) }
 			context.input.resizeWindow(1600, 1000)

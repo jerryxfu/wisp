@@ -82,7 +82,7 @@ means something: **once its box is only corners, it can notice you.** That is 16
 The server does not tell these ranges, so they are the game's normal ones, and a plugin can have changed them. Wardens, creakings, the wither
 and the ender dragon have other ways to find you, so their boxes open like the rest.
 
-Over the last 10 blocks towards you they fade to a quarter of their strength, with their name, to not be in the way. From half the `Box range` on they
+Over the last 10 blocks towards you they fade to a quarter of their strength, with their name, to not be in the way. The name and distance are gray, above the box. From half the `Box range` on they
 fade to 20%, and then they are gone where it ends, at 128 blocks until you change it.
 
 Every category has a switch for its boxes and one for its tracers, the lines from the crosshair. You can have either without the other. Tracers have a
@@ -94,7 +94,7 @@ raise `Entity Distance` in the game's video settings.
 
 ## Block markers
 
-Shift and a middle click highlight the block you look at, up to 256 blocks away, and show how far it is. It goes away by itself, after a minute until you change that,
+`Shift` + middle click highlights the block you look at, up to 256 blocks away, and shows how far it is. It goes away by itself, after a minute until you change that,
 or when you do the same again. Markers are never saved, and are gone when you leave. Without Shift, a middle click only picks the block, as always.
 When you change the game's `Pick Block` key, this goes along.
 
@@ -172,10 +172,9 @@ you send, `←` one you receive.
 
 ## Elytra flight directors
 
-While gliding, your speed, `Y`, height above the ground (`▲`) and the top of your latest climb (`▲`
-with a line on top) are left of the hotbar. The top is green when it beats the one before, red when
-it does not. Below that is how long your elytra lasts, yellow under two minutes, orange under one
-and red under 30 seconds. With Unbreaking it is an average, marked with `~`.
+While gliding, the numbers are on the left, beside the instruction: the mode and your speed, then `Y` and the height above the ground (`▲`), and under
+those how long your elytra lasts and the top of your latest climb (`▲` with a line on top). The top is green when it beats the one before, red when
+it does not. The time is yellow under two minutes, orange under one and red under 30 seconds. With Unbreaking it is an average, marked with `~`.
 Under one minute a sign, `ELYTRA LOW`, says so at the top too, and it turns red under 30 seconds.
 
 On the right of the crosshair is the angle you look at, beside a ribbon that fades out at the ends. The band on it is where to look, with its middle angle as a number: blue while
@@ -186,29 +185,50 @@ is mostly above where you look. It is your direction at this moment, not the cur
 more so towards the edges of the screen, and when that spot is not on the screen, an arrow at the edge points to it.
 It has its own switch and also shows in the Off mode.
 
-The numbers move up while the offhand slot is there.
-
-The instruction is below the crosshair, where the ribbon ends. The bar under it fills up until the next turn. Closer to it the bar and your speed turn
+The instruction is below the crosshair, where the ribbon ends. The bar under it fills up until the next turn, and there is none while you hold one angle. Closer to it the bar and your speed turn
 yellow, then orange, and a white outline or arrow shows where the band goes next.
 
-Each mode is a flight director of its own. The mode is shown above the numbers, each in its own color, and all are next to each other in the menu. Sneak in the air to go to the next one:
+Each mode is a flight director of its own. The mode is shown above the numbers, in its own color. Sneak in the air to go to the next one. It changes
+when you let go:
 
 | Mode | What it does |
 |---|---|
-| Height | Up and down in the best way to gain height, about 13 blocks per round without fireworks |
-| Speed | Longer dives and flatter climbs, to go fast without losing height: about 28 m/s forward, against 22 in Height. Gains height first when there are less than about 100 blocks below |
+| Speed | Up and down, to gain height or to go fast: the slider says how much of each. This is the main one |
 | Glide | One flat range, 0 to 5 degrees down, to go far without doing much: 10 blocks per block lost |
 | Off | Only the numbers, your exact angle and the flight path marker |
+
+The slider is under the instruction. `Shift` + scroll moves it in the air, up for more speed, and then your hotbar stays as it is. It is clear while
+you hold Shift and for 2 seconds after scrolling, and faint the rest of the time. It is in the menu too, in front of the other modes. It has five steps, and all the way to the left the mode is
+called Height:
+
+| Step | Forward | Height per 1000 blocks | What it does |
+|---|---|---|---|
+| 1, Height | 22 m/s | 50 gained | Short dives and steep climbs, about 13 blocks up per round |
+| 2 | 30 m/s | None lost | Dives of 12 seconds |
+| 3 | 37 m/s | 50 lost | Dives of 17 seconds |
+| 4 | 44 m/s | 100 lost | Dives of 29 seconds. This is where a new player starts |
+| 5 | 54 m/s | 150 lost | One angle to hold, about 34 degrees down, without turns |
+
+That is without fireworks and with room to spare. When there are less than about 100 blocks below, steps 2 to 5 gain height first. Close to the ground they all
+end up at about 30 m/s. Whatever pushes you up, such as a firework or a trident with Riptide, shows a climb, and after that it goes on.
 
 | Instruction | Meaning |
 |---|---|
 | `DESCEND` | Dive to build up speed |
 | `CLIMB` | Pull up, then look down again bit by bit as the speed goes |
-| `HOLD` | Keep this angle. In the height and speed modes: a dive or a climb would not work out right now |
+| `HOLD` | Keep this angle. In Speed below step 5: a dive or a climb would not work out right now |
 
-In that last case the mode is in parentheses, with the reason on a red sign under the instruction, or above it when there is no room. How low is too low
+In that last case the mode is in parentheses, with the reason on a red sign under the slider, or in its place when there is no room. How low is too low
 depends on your speed: a dive takes about 54 blocks when slow and 35 at 30 m/s, and from about 30 m/s
 climbing at once works too.
+
+The little firework beside the instruction says whether to use one. It goes by how you fly, not by whether you have any:
+
+| Firework | Meaning |
+|---|---|
+| Lit | Height is what is missing: use one while looking up |
+| Empty | It would give height, but you do not need it |
+| Crossed out | Not now: you are in a dive, or faster than the 34 m/s it pulls you towards, so it would slow you down |
 
 | Alert | Meaning |
 |---|---|
@@ -217,7 +237,7 @@ climbing at once works too.
 
 It only shows where to look, it never steers.
 
-In the height and speed modes the angles follow from your speed on every tick, so there is no fixed path to stay on. They were
+In the Speed mode the angles follow from your speed on every tick, so there is no fixed path to stay on. They were
 found by searching with the game's own glide formula and simulated pilots who react late and aim
 badly. `ElytraGameTest` flies them in the real game. If an update changes gliding, it fails, and the
 numbers in `ElytraGuide` have to be searched again.
@@ -298,7 +318,7 @@ Nothing is delayed, held or dropped during login or configuration.
 |---|---|
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
-| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
+| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the little firework), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
@@ -306,7 +326,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
 | `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel` and `ProtectionPanel`, the panels in the inventory |
-| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click) |
+| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
 To add something to the display, draw it through a `GuardedElement`, and give it a `HudPart` in `HudLayout` to make it movable.
@@ -328,7 +348,7 @@ Needs JDK 25. Open the folder in IntelliJ and let it import the Gradle project; 
 | `./gradlew runClient` | Start the dev client |
 | `./gradlew runClient -Paudit` | Start, apply every mixin of every mod, quit. Fails if an injection no longer matches |
 | `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, packets, the menu, the server list and the elytra flight directors, save screenshots in `build/run/clientGameTest/screenshots/` |
-| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health`, `layout`, `packets`, `protection` or `extras` for another one |
+| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `speed` (every step of the slider, takes minutes), `menu`, `baritone`, `health`, `layout`, `packets`, `protection` or `extras` for another one |
 | `./gradlew runClientGameTest -Pbaritone=none` | Without Baritone, or with another build of it: `-Pbaritone=<path of the jar>` |
 | `./gradlew genSources` | Decompile Minecraft so IntelliJ can show and search its source |
 

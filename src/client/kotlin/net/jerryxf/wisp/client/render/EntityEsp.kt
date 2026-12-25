@@ -130,7 +130,9 @@ object EntityEsp : FrameListener {
 			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
 			if (hasBox && labels) {
 				val label = "${entity.name.string} ${"%.1f".format(distance)}m"
-				Draw.label(label, pos.add(0.0, box.ysize + 0.3, 0.0), color, Draw.labelScale(distance), throughWalls)
+				// The game's own name tag, which players always have, goes between the box and the label.
+				val top = box.ysize + if (entity.shouldShowName()) NAME_TAG else 0.0
+				Draw.label(label, pos.add(0.0, top, 0.0), Draw.faded(Colors.GRAY_LIGHT, strength(distance)), Draw.labelScale(distance), throughWalls)
 			}
 		}
 	}
@@ -193,6 +195,9 @@ object EntityEsp : FrameListener {
 	private const val NEAR = 10.0
 	private const val NEAR_LEAST = 0.25
 	private const val TRACER_LEAST = 0.2
+
+	/** How far the game's name tag reaches above the entity. */
+	private const val NAME_TAG = 0.5
 
 	/** From where to where a box opens when it is not about being noticed. */
 	private const val CLOSED = 24.0

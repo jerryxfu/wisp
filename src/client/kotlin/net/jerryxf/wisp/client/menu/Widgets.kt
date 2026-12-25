@@ -10,9 +10,11 @@ import net.minecraft.client.gui.components.AbstractSliderButton
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.Tooltip
+import net.minecraft.client.gui.narration.NarratedElementType
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.input.InputWithModifiers
 import net.minecraft.client.input.KeyEvent
+import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
 import java.time.Duration
@@ -267,6 +269,66 @@ internal class OptionSlider(private val option: Option.Slider, width: Int = CONT
 }
 
 /**
+ * A line with a mark for every step and a handle on the chosen one. Above its middle is what the step is called, and under it what the ends mean.
+ * Pressing it also calls [choose]. While something else [isChosen] it is gray.
+ */
+internal class StepSlider(private val option: Option.Steps, private val isChosen: () -> Boolean, private val choose: () -> Unit) :
+	AbstractWidget(0, 0, WIDTH, HEIGHT, Component.literal(option.name)) {
+
+	private val first get() = x + EDGE
+
+	private fun stepAt(at: Double): Int = ((at - first) / LENGTH * (option.count - 1)).roundToInt().coerceIn(0, option.count - 1)
+
+	private fun change(step: Int) {
+		choose()
+		if (step != option.get()) option.set(step)
+	}
+
+	override fun onClick(event: MouseButtonEvent, doubleClick: Boolean) = change(stepAt(event.x))
+	override fun onDrag(event: MouseButtonEvent, dx: Double, dy: Double) = change(stepAt(event.x))
+
+	override fun keyPressed(event: KeyEvent): Boolean {
+		val by = if (event.isLeft) -1 else if (event.isRight) 1 else return super.keyPressed(event)
+		change((option.get() + by).coerceIn(0, option.count - 1))
+		return true
+	}
+
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		val font = Minecraft.getInstance().font
+		val chosen = isChosen()
+		val lit = isHoveredOrFocused
+		graphics.text(font, option.start, x, y + 24, Colors.TEXT_MUTED)
+		graphics.text(font, option.end, first + LENGTH + EDGE + 2 - font.width(option.end), y + 24, Colors.TEXT_MUTED)
+		val name = option.stepName()
+		graphics.text(font, name, first + (LENGTH - font.width(name)) / 2 + 1, y, if (chosen) option.color(option.get().toFloat()) else Colors.GRAY)
+
+		val middle = y + HEIGHT / 2
+		val length = LENGTH
+		fun color(at: Int) = if (chosen) option.color((at - first).toFloat() / length * (option.count - 1)) else Colors.GRAY
+		for (at in first..first + length) graphics.fill(at, middle, at + 1, middle + 1, color(at))
+		for (step in 0 until option.count) (first + length * step / (option.count - 1)).let { graphics.fill(it, middle - 2, it + 1, middle + 3, color(it)) }
+		val handle = first + length * option.get() / (option.count - 1)
+		graphics.fill(handle - 3, middle - 5, handle + 4, middle + 6, if (chosen) color(handle) else Colors.CONTROL)
+		graphics.outline(handle - 3, middle - 5, 7, 11, if (lit) Colors.TEXT else Colors.CONTROL_BORDER)
+		handleCursor(graphics)
+	}
+
+	override fun updateWidgetNarration(output: NarrationElementOutput) =
+		output.add(NarratedElementType.TITLE, Component.literal("${option.name}: ${option.stepName()}, ${option.get() + 1} of ${option.count}"))
+
+	companion object {
+		const val HEIGHT = 32
+		private const val LENGTH = 124
+
+		/** Room for the handle at both ends. */
+		private const val EDGE = 4
+
+		/** With some room after it, to stand apart from the buttons for something else. */
+		private const val WIDTH = LENGTH + 1 + 2 * EDGE + 9
+	}
+}
+
+/**
  * Edits an [Option.Line]. The text is applied on Enter or when the field is left, never while typing:
  * a half-typed packet name matches far more packets than the finished one. It is orange until it is
  * applied, and red when it was refused.
@@ -285,7 +347,7 @@ internal class LineBox(private val option: Option.Line, width: Int) :
 		// A longer list would be cut off, and then saved like that.
 		setMaxLength(Int.MAX_VALUE)
 		value = applied
-		setHint(Component.literal("none").withStyle(DEFAULT_HINT_STYLE))
+		setHint(Component.literal(option.empty).withStyle(DEFAULT_HINT_STYLE))
 		setResponder {
 			isWrong = false
 			setTextColor(if (it == applied) DEFAULT_TEXT_COLOR else Colors.ORANGE)

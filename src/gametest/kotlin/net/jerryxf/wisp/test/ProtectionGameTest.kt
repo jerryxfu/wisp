@@ -183,6 +183,6 @@ class ProtectionGameTest : FabricClientGameTest {
 	private fun ClientGameTestContext.frames(): Long {
 		val before = net.jerryxf.wisp.client.render.WorldRender.frames
 		waitTicks(40)
-		return (net.jerryxf.wisp.client.render.WorldRender.frames - before).toLong()
+		return net.jerryxf.wisp.client.render.WorldRender.frames - before
 	}
 }

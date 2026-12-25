@@ -1,10 +1,12 @@
 package net.jerryxf.wisp.test
 
+import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraGuide.Alert
+import net.jerryxf.wisp.client.flight.ElytraGuide.Boost
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.ElytraHud.Mode
@@ -36,11 +38,11 @@ class ElytraGameTest : FabricClientGameTest {
 	private var tick = 0
 
 	override fun runTest(context: ClientGameTestContext) {
-		if (!isSelected("elytra")) return
 		try {
-			flights(context)
+			if (isSelected("elytra")) flights(context)
+			if (isSelected("speed")) steps(context)
 		} finally {
-			Files.writeString(context.fromClient { it.gameDirectory.toPath() }.resolve("elytra-flight.csv"), record)
+			if (record.lines().size > 2) Files.writeString(context.fromClient { it.gameDirectory.toPath() }.resolve("elytra-flight.csv"), record)
 		}
 	}
 
@@ -62,7 +64,8 @@ class ElytraGameTest : FabricClientGameTest {
 			context.onClient {
 				MasterSwitch.mode = MasterSwitch.Mode.AUTO
 				ElytraHud.enabled = true
-				ElytraHud.mode = Mode.HEIGHT
+				ElytraHud.mode = Mode.SPEED
+				ElytraHud.pace = 0
 			}
 			server.runCommand("gamemode survival @p")
 			server.runCommand("time set noon")
@@ -72,6 +75,7 @@ class ElytraGameTest : FabricClientGameTest {
 			val ground = context.fromClient { it.player!!.y }
 			context.takeOff(server, height = 150)
 			context.flyUntil("diving") { instruction() == Instruction.DESCEND && it > 22 }
+			check(ElytraHud.boost == Boost.DONT) { "a firework in a dive should be crossed out: ${ElytraHud.boost}" }
 			context.liveScreenshot("wisp-elytra-descend")
 			context.flyUntil("nearing the turn") { (ElytraHud.nextTurn ?: 0f) > 0.72f }
 			context.liveScreenshot("wisp-elytra-yellow")
@@ -80,6 +84,7 @@ class ElytraGameTest : FabricClientGameTest {
 			context.flyUntil("climbing") { instruction() == Instruction.CLIMB && it in 20.0..34.0 }
 			context.liveScreenshot("wisp-elytra-climb")
 			context.flyUntil("close to the top") { (ElytraHud.nextTurn ?: 0f) > 0.87f }
+			check(ElytraHud.boost == Boost.CAN) { "a slow climb is where a firework does no harm: ${ElytraHud.boost}" }
 			context.liveScreenshot("wisp-elytra-turn-down")
 			val tops = ArrayList<Double>()
 			repeat(2) { tops += context.flyToTop() }
@@ -87,24 +92,34 @@ class ElytraGameTest : FabricClientGameTest {
 			Wisp.logger.info("Elytra: {} blocks gained per round", rounds.map { "%.1f".format(it) })
 			check(rounds.average() > 8) { "the guide should gain height, got $rounds" }
 
-			// --- sneaking goes to speed: farther in the same time, at about the same height ---------
+			// --- Shift and the mouse wheel move the slider, and nothing else ------------------------
+			val slot = context.fromClient { it.player!!.inventory.selectedSlot }
+			context.shiftScroll(1.0)
+			check(ElytraHud.pace == 1 && ElytraHud.mode == Mode.SPEED && ElytraHud.paceName == "Speed") { "scrolling up should go one step to speed: ${ElytraHud.mode}, ${ElytraHud.pace}" }
+			context.shiftScroll(-1.0, -1.0)
+			check(ElytraHud.pace == 0 && ElytraHud.modeName == "Height") { "it should stop at the left end: ${ElytraHud.pace}, ${ElytraHud.modeName}" }
+			check(context.fromClient { it.player!!.inventory.selectedSlot } == slot) { "scrolling with Shift changed the hotbar slot" }
+			context.input.scroll(1.0)
+			context.waitTick()
+			check(ElytraHud.pace == 0 && context.fromClient { it.player!!.inventory.selectedSlot } != slot) { "without Shift the wheel is for the hotbar" }
+			context.input.scroll(-1.0)
+			// With sneaking set to toggle, the key counts as held after one press.
+			context.onClient { it.options.toggleCrouch().set(true) }
 			context.sneak()
-			check(ElytraHud.mode == Mode.SPEED) { "sneaking did not switch to speed" }
-			context.flyToTop()
-			val start = context.fromClient { it.player!!.position() }
-			val startTick = tick
-			val startRecord = record.length
-			context.flyUntil("diving fast") { instruction() == Instruction.DESCEND && it > 40 }
-			context.liveScreenshot("wisp-elytra-speed")
-			context.flyToTop()
-			val way = context.fromClient { it.player!!.position() }.subtract(start)
-			val forward = way.horizontalDistance() / (tick - startTick) * 20
-			Wisp.logger.info("Elytra: {} blocks per second in speed mode, {} blocks higher", "%.1f".format(forward), "%.1f".format(way.y))
-			check(forward > 25 && way.y > -10) { "speed mode should be fast without losing height, got $forward and ${way.y}" }
-			val turns = record.substring(startRecord).trim().lines().map { it.split(',')[1] }.zipWithNext().count { (a, b) -> a != b }
-			check(turns <= 3) { "the instruction changed $turns times in one round" }
-			context.sneak(3)
-			check(ElytraHud.mode == Mode.HEIGHT) { "sneaking did not come back to height" }
+			check(ElytraHud.mode == Mode.GLIDE) { "sneaking with toggle should go to the next mode: ${ElytraHud.mode}" }
+			context.sneak(2)
+			context.shiftScroll(1.0)
+			check(ElytraHud.mode == Mode.SPEED && ElytraHud.pace == 1) { "scrolling with toggle: ${ElytraHud.mode}, ${ElytraHud.pace}" }
+			context.onClient {
+				it.options.toggleCrouch().set(false)
+				it.options.keyShift.isDown = false
+			}
+			context.waitTicks(2)
+			context.onClient { ElytraHud.mode = Mode.SPEED }
+			context.land(server, ground)
+
+			context.takeOff(server, height = 150)
+			context.onClient { ElytraHud.pace = 0 }
 
 			// --- the marker sits where the player really goes, in a window as large as people play in ------
 			context.window(1600, 1000, guiScale = 2)
@@ -124,7 +139,7 @@ class ElytraGameTest : FabricClientGameTest {
 			context.liveScreenshot("wisp-elytra-away")
 
 			// --- gliding: far, without turning ----------------------------------------------------
-			context.sneak(2)
+			context.sneak()
 			check(ElytraHud.mode == Mode.GLIDE) { "sneaking did not switch to glide" }
 			context.liveScreenshot("wisp-elytra-glide")
 			repeat(60) { context.fly() }
@@ -138,7 +153,7 @@ class ElytraGameTest : FabricClientGameTest {
 			check(ElytraHud.mode == Mode.OFF && ElytraHud.range == null) { "sneaking did not switch it off" }
 			context.liveScreenshot("wisp-elytra-off")
 			context.sneak()
-			check(ElytraHud.mode == Mode.HEIGHT) { "sneaking did not come back to height" }
+			check(ElytraHud.mode == Mode.SPEED && ElytraHud.pace == 0) { "sneaking did not come back to height" }
 			context.land(server, ground)
 
 			// --- too low and slow for a dive: hold, until there is speed to climb with --------------
@@ -146,7 +161,15 @@ class ElytraGameTest : FabricClientGameTest {
 			context.takeOff(server, height = 38)
 			context.flyUntil("holding") { instruction() == Instruction.HOLD }
 			check(ElytraHud.alert == Alert.TOO_SLOW && ElytraHud.modeName == "(Height)") { "expected too slow, got ${ElytraHud.alert}" }
+			check(ElytraHud.boost == Boost.USE) { "this is when to use a firework: ${ElytraHud.boost}" }
 			context.liveScreenshot("wisp-elytra-too-slow")
+			context.input.holdKey(InputConstants.KEY_LSHIFT)
+			context.waitTicks(6)
+			context.liveScreenshot("wisp-elytra-shift")
+			context.input.releaseKey(InputConstants.KEY_LSHIFT)
+			context.waitTicks(2)
+			context.sneak(2)
+			check(ElytraHud.mode == Mode.SPEED) { "three times sneaking is all the way around: ${ElytraHud.mode}" }
 			context.onClient { it.player!!.xRot = 0f }
 			context.input.holdKeyFor({ it.keyUse }, 2)
 			// Still level, so it is the speed that makes the difference.
@@ -194,6 +217,65 @@ class ElytraGameTest : FabricClientGameTest {
 			check(GuardedElement.failures.isEmpty()) { "could not be drawn: ${GuardedElement.failures}" }
 
 			Wisp.logger.info("Wisp elytra gametest passed")
+		}
+	}
+
+	/** Apart from the rest, because it takes minutes. */
+	private fun steps(context: ClientGameTestContext) {
+		context.worldBuilder().create().use { world ->
+			world.connection.waitForChunksRender()
+			val server = world.server
+			context.onClient {
+				MasterSwitch.mode = MasterSwitch.Mode.AUTO
+				ElytraHud.enabled = true
+				ElytraHud.mode = Mode.SPEED
+			}
+			server.runCommand("gamemode survival @p")
+			server.runCommand("time set noon")
+			server.runCommand("item replace entity @p armor.chest with minecraft:elytra[unbreakable={}]")
+			val ground = context.fromClient { it.player!!.y }
+
+			// --- every step: faster than the one before, for more height ----------------------------
+			context.window(1600, 1000, guiScale = 2)
+			// Forward per second, and the most height it may lose per 1000 blocks. In the simulation: 30, 36, 44 and 54, and 0, 45, 100 and 151.
+			for ((step, expected) in listOf(1 to (28.0 to 25.0), 2 to (33.0 to 75.0), 3 to (40.0 to 125.0), 4 to (51.0 to 175.0))) {
+				context.takeOff(server, height = 700)
+				context.onClient { ElytraHud.pace = step }
+				if (step == 4) repeat(400) { context.fly() } else {
+					context.flyUntil("diving fast") { instruction() == Instruction.DESCEND && it > 45 }
+					if (step == 3) context.liveScreenshot("wisp-elytra-speed")
+					context.flyToTop()
+				}
+				val start = context.fromClient { it.player!!.position() }
+				val startTick = tick
+				val startRecord = record.length
+				if (step == 4) repeat(400) { context.fly() } else context.flyToTop()
+				val way = context.fromClient { it.player!!.position() }.subtract(start)
+				val forward = way.horizontalDistance() / (tick - startTick) * 20
+				val lost = -way.y / way.horizontalDistance() * 1000
+				Wisp.logger.info("Elytra: step {}: {} blocks per second forward, {} blocks lost per 1000", step + 1, "%.1f".format(forward), "%.0f".format(lost))
+				check(forward > expected.first && lost < expected.second) { "step ${step + 1} should be fast without losing too much height, got $forward and $lost" }
+				val lines = record.substring(startRecord).trim().lines().map { it.split(',') }
+				if (step < 4) {
+					val turns = lines.map { it[1] }.zipWithNext().count { (a, b) -> a != b }
+					check(turns <= 3) { "the instruction changed $turns times in one round" }
+				} else {
+					// Not the instruction: that also says so when the pilot is far off.
+					check(lines.map { it[3] to it[4] }.distinct().size == 1 && context.fromClient { ElytraHud.nextTurn } == null) { "a steady dive has no turns" }
+					context.liveScreenshot("wisp-elytra-steady")
+				}
+				context.land(server, ground)
+			}
+			// Low above the ground it pulls up in time, and stays in the air.
+			context.takeOff(server, height = 130)
+			repeat(1200) { context.fly() }
+			context.shiftScroll(-1.0, -1.0, -1.0, -1.0)
+			context.liveScreenshot("wisp-elytra-slider")
+			context.waitTicks(1)
+			context.land(server, ground)
+			context.window(854, 480, guiScale = 0)
+			check(GuardedElement.failures.isEmpty()) { "could not be drawn: ${GuardedElement.failures}" }
+			Wisp.logger.info("Wisp elytra speed gametest passed")
 		}
 	}
 
@@ -277,6 +359,18 @@ class ElytraGameTest : FabricClientGameTest {
 
 	private fun ClientGameTestContext.sneak(times: Int = 1) = repeat(times) {
 		input.holdKeyFor({ it.keyShift }, 2)
+		waitTicks(2)
+	}
+
+	/** Scrolls with Shift held, all in one go. */
+	private fun ClientGameTestContext.shiftScroll(vararg amounts: Double) {
+		input.holdKey(InputConstants.KEY_LSHIFT)
+		waitTicks(2)
+		for (amount in amounts) {
+			input.scroll(amount)
+			waitTick()
+		}
+		input.releaseKey(InputConstants.KEY_LSHIFT)
 		waitTicks(2)
 	}
 

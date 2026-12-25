@@ -23,9 +23,9 @@ internal fun triangle(graphics: GuiGraphicsExtractor, x: Int, y: Int, direction:
 
 internal fun faded(color: Int, visible: Double): Int = ((visible * (color ushr 24)).roundToInt() shl 24) or (color and 0xFFFFFF)
 
-/** A word on a dark sign with a light edge, to be readable against the sky and the ground. Returns its width. */
-internal fun sign(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, fill: Int, edge: Int): Int {
-	val width = font.width(text) - 1 + 12
+/** A word on a dark sign with a light edge, to be readable against the sky and the ground. [room] is kept free behind the word. Returns its width. */
+internal fun sign(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, y: Int, fill: Int, edge: Int, room: Int = 0): Int {
+	val width = font.width(text) - 1 + 12 + room
 	val left = x - width / 2
 	graphics.fill(left + 1, y + 1, left + width - 1, y + 14, faded(fill, 0.85))
 	graphics.outline(left, y, width, 15, edge)
