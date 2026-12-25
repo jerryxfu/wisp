@@ -69,6 +69,8 @@ internal object BaritoneSettings {
 			.map { (name, settings) -> SettingGroup(name, settings.map(::describe)) }
 	}
 
+	fun takes(message: String): Boolean = BaritoneAPI.getSettings().let { it.prefixControl.value && message.startsWith(it.prefix.value) }
+
 	/** Baritone writes its file on every `#set`. Called once a tick, so that dragging a slider does not write it for every pixel. */
 	fun saveIfChanged() {
 		if (!unsaved) return

@@ -256,6 +256,16 @@ class PacketsGameTest : FabricClientGameTest {
 		context.click("Packets")
 		context.waitTick()
 		context.liveScreenshot("wisp-packets-list")
+		check(context.count("0 ms") == 2) { "the sliders for everything are not on the page" }
+		context.click("0 ms")
+		check(PacketDelay.outboundMs == 1000 && PacketDelay.inboundMs == 0) { "sent ${PacketDelay.outboundMs}, received ${PacketDelay.inboundMs}" }
+		context.onClient {
+			SettingsFile.saveIfChanged()
+			PacketDelay.outboundMs = 0
+			SettingsFile.load()
+		}
+		check(PacketDelay.outboundMs == 1000) { "the delay for everything did not load back" }
+		context.onClient { PacketDelay.outboundMs = 0 }
 		context.click("Expand", index = 1)
 		context.liveScreenshot("wisp-packets-list-open")
 		context.click("Hold")

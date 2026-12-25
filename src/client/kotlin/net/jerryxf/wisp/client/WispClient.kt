@@ -6,15 +6,20 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
+import net.jerryxf.wisp.client.chat.ChatLock
 import net.jerryxf.wisp.client.command.WispCommand
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.health.ServerInfo
+import net.jerryxf.wisp.client.hud.Alerts
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
+import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.WorldRender
@@ -46,6 +51,9 @@ object WispClient : ClientModInitializer {
 			PacketDelay.clear()
 			PacketKinds.onLeaveWorld()
 			ServerAccess.onLeaveWorld(listener.connection)
+			ServerInfo.onLeaveWorld(listener.connection)
+			ChatLock.onLeaveWorld()
+			BlockMarks.clear()
 			MasterSwitch.onLeaveWorld()
 		}
 
@@ -53,8 +61,12 @@ object WispClient : ClientModInitializer {
 		MenuAccess.register()
 		PacketPanel.register()
 		SavedPanel.register()
+		ProtectionPanel.register()
 		ElytraHud.register()
 		ServerHealth.register()
+		CrashProtection.register()
+		ChatLock.register()
+		Alerts.register()
 		Baritone.register()
 
 		// Dev check, see README: `./gradlew runClient -Paudit` applies every mixin of every loaded

@@ -47,6 +47,12 @@ loom {
 	}
 }
 
+tasks.named('runClient') {
+	// Otherwise the name is random every time, and a server without online mode sees a new player, who is not an operator.
+	// Not in the run above, because the game tests take that over and have a name of their own.
+	args '--username', 'jerryxf_dev'
+}
+
 fabricApi {
 	// ./gradlew runClientGameTest: starts a real client, runs src/gametest against it, then quits.
 	configureTests {

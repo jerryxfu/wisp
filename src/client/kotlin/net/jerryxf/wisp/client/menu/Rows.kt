@@ -2,6 +2,9 @@ package net.jerryxf.wisp.client.menu
 
 import net.jerryxf.wisp.client.baritone.BaritoneSetting
 import net.jerryxf.wisp.client.baritone.SettingGroup
+import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.health.ServerInfo
+import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.Option
@@ -120,7 +123,13 @@ internal abstract class HeadRow private constructor(
 	/** Where the name is, for the arrow to be next to it. Null for halfway. */
 	protected open val nameMiddle: Int? get() = null
 
-	fun updateFoldButton() = fold.update()
+	/** Without anything to unfold there is no arrow. */
+	protected open val canUnfold: Boolean get() = true
+
+	fun updateFoldButton() {
+		fold.visible = canUnfold
+		fold.update()
+	}
 
 	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
 		val isUnfolded = context.isUnfolded(owner)
@@ -140,12 +149,15 @@ internal abstract class HeadRow private constructor(
 	}
 }
 
-/** A feature: name, how many of its options are on, description, and its switch. It unfolds its options. */
-internal class FeatureRow(private val feature: Feature, width: Int, context: RowContext) :
-	HeadRow(feature, context, listOf(SwitchButton(feature.enabled, feature::allowed))) {
+/** A feature: name, how many of its options are on, description, and its switch. It unfolds its options. With a page of its own it can also [open] that. */
+internal class FeatureRow(private val feature: Feature, width: Int, context: RowContext, open: (() -> Unit)?) :
+	HeadRow(feature, context, listOfNotNull(open?.let { LinkButton("Open", it) }, SwitchButton(feature.enabled, feature::allowed))) {
 
-	// The arrow and the switch take about 60 pixels and "Off here" 50 more.
-	private val description = font.splitter.splitLines(feature.description, width - 115, Style.EMPTY).map { it.string }
+	// The arrow and the switch take about 60 pixels, "Off here" 50 more, and the link 40.
+	private val description = font.splitter.splitLines(feature.description, width - (if (open == null) 115 else 155), Style.EMPTY).map { it.string }
+
+	override val canUnfold get() = feature.options.isNotEmpty()
+	override val gap get() = 10
 
 	override val wantedHeight = 20 + description.size * 10
 	override val nameMiddle get() = nameTop - y + 3
@@ -277,7 +289,147 @@ internal class SettingRow private constructor(
 	}
 }
 
-/** A server on the list. */
+/** Something with a name and what there is to know about it now, in three columns. The values have their own color. */
+internal class CardRow(private val name: () -> String, private val values: () -> List<Pair<String, Pair<String, Int>>>) : Row(0, emptyList()) {
+	override val wantedHeight = 24 + (values().size + COLUMNS - 1) / COLUMNS * LINE
+
+	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+		graphics.fill(x, y, x + width, y + height - 3, Colors.PANEL)
+		super.extractContent(graphics, mouseX, mouseY, hovered, a)
+	}
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		graphics.text(font, font.fit(name(), right - left), left, y + 6, Colors.MAIN)
+		val column = (right - left) / COLUMNS
+		values().forEachIndexed { index, (label, value) ->
+			val valueLeft = left + index % COLUMNS * column
+			val top = y + 20 + index / COLUMNS * LINE
+			graphics.text(font, label, valueLeft, top, Colors.TEXT_MUTED)
+			graphics.text(font, font.fit(value.first, column - 6), valueLeft, top + 10, value.second)
+		}
+	}
+
+	private companion object {
+		const val COLUMNS = 3
+		const val LINE = 25
+	}
+}
+
+private fun known(value: String?): Pair<String, Int> = if (value == null) "-" to Colors.GRAY_LIGHT else value to Colors.TEXT
+
+/** The server the player is on, and what it tells about itself. */
+internal fun serverCard() = CardRow(
+	{ if (ServerAccess.place == ServerAccess.Place.SINGLEPLAYER) "Singleplayer" else ServerAccess.address ?: "Server without an address" },
+	{
+		listOf(
+			"TPS" to ServerHealth.speedText,
+			"Ping" to ServerHealth.pingText,
+			"Players" to known(ServerInfo.players),
+			"Software" to known(ServerInfo.software),
+			"Version" to known(ServerInfo.version),
+			"Online mode" to known(ServerInfo.onlineMode?.let { if (it) "On" else "Off" }),
+			"View distance" to known(ServerInfo.viewDistance?.let { "$it chunks" }),
+			"Simulation" to known(ServerInfo.simulationDistance?.let { "$it chunks" }),
+			"Secure chat" to known(ServerInfo.secureChat?.let { if (it) "Required" else "Not required" }),
+		)
+	},
+)
+
+internal fun clientCard() = CardRow({ "Your game" }, ::clientValues)
+
+/** How the game itself is doing: names, and values with their color. */
+internal fun clientValues(): List<Pair<String, Pair<String, Int>>> {
+	val minecraft = Minecraft.getInstance()
+	val inWorld = minecraft.level != null
+	val hidden = CrashProtection.hiddenEntities
+	return listOf(
+		"FPS" to known("${minecraft.fps}"),
+		"Memory" to known(CrashProtection.memoryText()),
+		"Render distance" to known("${minecraft.options.effectiveRenderDistance} chunks"),
+		"Entities" to known(if (inWorld) CrashProtection.count(CrashProtection.totalEntities) else null),
+		"Hidden" to if (hidden > 0) CrashProtection.count(hidden) + (if (CrashProtection.freezing) " suspended" else "") to Colors.ORANGE else known(if (inWorld) "0" else null),
+		"Particles" to known(if (inWorld) CrashProtection.count(CrashProtection.totalParticles) else null),
+	)
+}
+
+/** A feature on its own page: its switch, a button to [pin] it to the inventory, and not something that unfolds. */
+internal class SwitchRow(private val feature: Feature, pin: Option.Switch, private val words: SearchWords) :
+	Row(0, listOf(SegmentButton({ "Pin" }, 30, CONTROL_HEIGHT, pin.get) { pin.set(!pin.get()) }, SwitchButton(feature.enabled, feature::allowed))) {
+
+	override val wantedHeight = 30
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		words.draw(graphics, font, feature.name, left, y + 6, Colors.TEXT)
+		graphics.text(font, font.fit(feature.description, right - left), left, y + 17, Colors.TEXT_MUTED)
+	}
+}
+
+/** What the player cannot change, next to options they can: a name, its value, and why it is there. */
+internal class FixedRow(private val name: String, private val value: () -> String, why: String, width: Int, private val words: SearchWords) : Row(12, emptyList()) {
+	private val lines = font.splitter.splitLines(why, width - 28, Style.EMPTY).map { it.string }
+
+	override val wantedHeight = 21 + lines.size * 10
+	override val shade get() = Shade.LIGHT
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		words.draw(graphics, font, name, left, y + 7, Colors.TEXT_MUTED)
+		val value = value()
+		graphics.text(font, value, contentRight - 4 - font.width(value), y + 7, Colors.GRAY)
+		lines.forEachIndexed { index, line -> graphics.text(font, line, left, y + 18 + index * 10, Colors.GRAY) }
+	}
+}
+
+/** The name above a group of features. */
+internal class GroupTitleRow(private val title: String) : Row(0, emptyList()) {
+	override val wantedHeight = 19
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) = graphics.text(font, title, x + 5, y + 8, Colors.MAIN)
+}
+
+/** Unfolds the plugins and mods that were found. Folded it already names the first ones. */
+internal class PluginsRow(context: RowContext, private val found: List<ServerInfo.Found>) : HeadRow(PluginsRow, context) {
+	override val wantedHeight = 30
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		graphics.text(font, NAME, left, y + 6, Colors.TEXT)
+		graphics.text(font, "(${found.size})", left + font.width(NAME) + 5, y + 6, Colors.TEXT_MUTED)
+		graphics.text(font, font.fit(found.joinToString(", ") { it.name }, right - left), left, y + 17, Colors.TEXT_MUTED)
+	}
+
+	/** Stands for what it unfolds, also after the list was made again. */
+	companion object {
+		private const val NAME = "Plugins and mods found"
+	}
+}
+
+/** One plugin or mod, and what shows that it is there. */
+internal class PluginRow(private val found: ServerInfo.Found, private val words: SearchWords) : Row(12, emptyList()) {
+	override val wantedHeight = 19
+	override val shade get() = Shade.LIGHT
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		words.draw(graphics, font, found.name, left, contentYMiddle - 4, Colors.TEXT)
+		val from = left + font.width(found.name) + 8
+		if (from < right) graphics.text(font, font.fit("from ${found.from}", right - from), from, contentYMiddle - 4, Colors.TEXT_MUTED)
+	}
+}
+
+/** The name of a part of the page, with a line on what it is. It starts with some room and a thick line, to stand apart from what is above. */
+internal class TitleRow(private val title: String, private val detail: String) : Row(0, emptyList()) {
+	override val wantedHeight = SPACE + 32
+
+	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
+		graphics.fill(x, y + SPACE, x + width, y + SPACE + 2, Colors.MAIN_DARK)
+		graphics.text(font, title, left, y + SPACE + 9, Colors.MAIN)
+		graphics.text(font, font.fit(detail, right - left), left, y + SPACE + 20, Colors.TEXT_MUTED)
+	}
+
+	private companion object {
+		const val SPACE = 14
+	}
+}
+
+/** A server on the safelist. */
 internal class ServerRow(private val server: String, private val words: SearchWords, remove: () -> Unit) :
 	Row(0, listOf(FlatButton("Remove", 60, action = remove))) {
 	override val wantedHeight = 22

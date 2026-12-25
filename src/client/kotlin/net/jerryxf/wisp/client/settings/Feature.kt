@@ -3,14 +3,17 @@ package net.jerryxf.wisp.client.settings
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonPrimitive
+import net.jerryxf.wisp.client.chat.ChatLock
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.PathMarker
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketFilter
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
+import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
 import kotlin.reflect.KMutableProperty0
@@ -115,6 +118,8 @@ class Feature(
 	val needsPermission: Boolean,
 	enabled: KMutableProperty0<Boolean>,
 	val options: List<Option> = emptyList(),
+	/** Options that are somewhere else in the menu than under the feature. They are saved with it. */
+	val elsewhere: List<Option> = emptyList(),
 ) {
 	val enabled = Option.Switch("enabled", name, enabled)
 
@@ -140,7 +145,7 @@ object Features {
 	)
 
 	val serverHealth = Feature(
-		"server_health", "Server health", "Shows how fast the server runs, and says when it hangs.",
+		"server_health", "Server health display", "Shows how fast the server runs, and says when it hangs.",
 		needsPermission = false, ServerHealth::enabled,
 		listOf(
 			Option.Switch("line", "TPS and ping", ServerHealth::line),
@@ -149,9 +154,13 @@ object Features {
 	)
 
 	val entityBoxes = Feature(
-		"entity_boxes", "Entity boxes", "Boxes around players, mobs and items.",
+		"entity_boxes", "ESP", "Extrasensory perception: outlines players, mobs and items.",
 		needsPermission = true, EntityEsp::enabled,
 		listOf(
+			Option.Choice(
+				"style", "Style", EntityEsp.Style.entries.map { it.label },
+				get = { EntityEsp.style.ordinal }, set = { EntityEsp.style = EntityEsp.Style.entries[it] },
+			),
 			Option.Switch("through_walls", "Through walls", EntityEsp::throughWalls),
 			Option.Switch("tracers", "Lines from the crosshair", EntityEsp::tracers),
 			Option.Switch("labels", "Name and distance", EntityEsp::labels),
@@ -163,20 +172,26 @@ object Features {
 		),
 	)
 
-	val packetControl = Feature(
-		"packet_control", "Packet control", "Delays, holds or drops the packets you choose on the Packets page.",
-		needsPermission = true, PacketTap::control,
+	val blockMarks = Feature(
+		"block_marks", "Block markers", "Highlights a block for a while with Shift and a middle click.",
+		needsPermission = false, BlockMarks::enabled,
 		listOf(
-			Option.Switch("panel", "Panels in the inventory", PacketPanel::enabled),
-			Option.Slider("delay_out_ms", "Delay everything sent", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
-			Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS),
+			Option.Switch("shift_click", "Shift + middle click marks a block", BlockMarks::shiftClick),
+			Option.Slider("seconds", "Gone after", BlockMarks::seconds, BlockMarks.SECONDS_RANGE, step = 10, unit = "seconds"),
+			Option.Switch("distance", "Show how far away it is", BlockMarks::distance),
+			Option.Switch("through_walls", "Through walls", BlockMarks::throughWalls),
 		),
 	)
 
-	val blockMarks = Feature(
-		"block_marks", "Block marks", "Highlights blocks you picked with /wisp mark.",
-		needsPermission = false, BlockMarks::enabled,
-		listOf(Option.Switch("through_walls", "Through walls", BlockMarks::throughWalls)),
+	/** On the Packets page. */
+	val delayAllSent = Option.Slider("delay_out_ms", "Delay everything sent", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS)
+	val delayAllReceived = Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS)
+
+	val packetControl = Feature(
+		"packet_control", "Packet control", "Delays, holds or drops the packets you choose on the Packets page.",
+		needsPermission = true, PacketTap::control,
+		listOf(Option.Switch("panel", "Panels in the inventory", PacketPanel::enabled)),
+		elsewhere = listOf(delayAllSent, delayAllReceived),
 	)
 
 	val packetLog = Feature(
@@ -188,7 +203,36 @@ object Features {
 		),
 	)
 
-	val all = listOf(elytraGuide, serverHealth, entityBoxes, packetControl, blockMarks, packetLog)
+	val chatLock = Feature(
+		"chat_lock", "Chat lock", "Does not send your chat messages until you click on them. Commands still work.",
+		needsPermission = false, ChatLock::enabled,
+	)
+
+	val maxEntities = Option.Slider("max_entities", "Max entities drawn", CrashProtection::maxEntities, CrashProtection.ENTITY_RANGE, step = 100, unit = "entities")
+
+	/** A button behind the name on the Client page. */
+	val pinProtection = Option.Switch("panel", "Pin to the inventory", ProtectionPanel::enabled)
+
+	/** Its options are on the Client page. */
+	val crashProtection = Feature(
+		"crash_protection", "Crash protection", "Leaves out what is too much to draw.",
+		needsPermission = false, CrashProtection::enabled,
+		elsewhere = listOf(
+			maxEntities,
+			Option.Switch("alerts", "Alert on too many or low memory", CrashProtection::alerts),
+			pinProtection,
+		),
+	)
+
+	/** How the menu groups them. */
+	val groups = listOf(
+		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, blockMarks),
+		"Packets" to listOf(packetControl, packetLog),
+		"Chat" to listOf(chatLock),
+		"Protection" to listOf(crashProtection),
+	)
+
+	val all = groups.flatMap { it.second }
 
 	private fun target(key: String, name: String, target: EntityEsp.Target) = Option.Switch(
 		key, name,

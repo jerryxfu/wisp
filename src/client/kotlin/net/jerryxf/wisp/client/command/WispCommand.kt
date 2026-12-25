@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
+import net.jerryxf.wisp.client.chat.ChatLock
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
@@ -30,8 +31,6 @@ import net.jerryxf.wisp.client.settings.ServerAccess
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
-import net.minecraft.world.phys.BlockHitResult
-import net.minecraft.world.phys.HitResult
 import kotlin.reflect.KMutableProperty0
 
 private typealias Ctx = CommandContext<FabricClientCommandSource>
@@ -60,6 +59,7 @@ object WispCommand {
 					.then(mode())
 					.then(esp())
 					.then(mark())
+					.then(chat())
 					.then(packets())
 			)
 		}
@@ -106,17 +106,28 @@ object WispCommand {
 
 	private fun mark(): Node = literal("mark")
 		.executes { ctx ->
-			val hit = ctx.source.client.hitResult
-			if (hit !is BlockHitResult || hit.type == HitResult.Type.MISS) {
-				return@executes fail(ctx, "look at a block first")
-			}
-			val pos = hit.blockPos
+			val pos = BlockMarks.aimed() ?: return@executes fail(ctx, "look at a block first")
 			val added = BlockMarks.toggle(pos)
 			if (added) BlockMarks.enabled = true
 			say(ctx, "${if (added) "marked" else "unmarked"} ${pos.toShortString()} (${BlockMarks.count} total)")
 		}
 		.then(literal("clear").executes { say(it, "cleared ${BlockMarks.clear()} marks") })
 		.then(flag("walls", BlockMarks::throughWalls))
+
+	/** `off` stops messages from being sent, as the chat lock in the menu. `send` is what the link of a stopped message runs. */
+	private fun chat(): Node = literal("chat")
+		.executes { say(it, if (ChatLock.enabled) "chat is off, messages are not sent" else "chat is on") }
+		.then(literal("off").executes {
+			ChatLock.enabled = true
+			say(it, "chat is off: messages are not sent until you click on them")
+		})
+		.then(literal("on").executes {
+			ChatLock.enabled = false
+			say(it, "chat is on")
+		})
+		.then(literal("send").then(argument("number", IntegerArgumentType.integer(1)).executes {
+			if (ChatLock.send(IntegerArgumentType.getInteger(it, "number"))) 1 else fail(it, "that message was already sent, or is gone")
+		}))
 
 	// ---- network ---------------------------------------------------------------------------
 
@@ -300,7 +311,7 @@ object WispCommand {
 
 	private fun warnIfOffHere(ctx: Ctx, feature: Feature): Int {
 		if (feature.enabled.get() && !feature.allowed) {
-			val why = if (MasterSwitch.mode == MasterSwitch.Mode.AUTO) "this server is not on your list" else "the master switch is on ${MasterSwitch.mode.label}"
+			val why = if (MasterSwitch.mode == MasterSwitch.Mode.AUTO) "this server is not on your safelist" else "the master switch is on ${MasterSwitch.mode.label}"
 			say(ctx, "${feature.name} stays off: $why (/wisp menu)")
 		}
 		return 1

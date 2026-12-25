@@ -7,9 +7,9 @@ package net.jerryxf.wisp.client.settings
  */
 object MasterSwitch {
 	enum class Mode(val key: String, val label: String, val description: String) {
-		AUTO("auto", "Auto", "Safe features run everywhere. The rest runs in singleplayer and on listed servers."),
-		SAFE_ONLY("safe", "Safe only", "Only safe features run, also on listed servers."),
-		ALL_ON("on", "All on", "Every feature may run, also on servers that are not listed. Goes back to Auto when you leave."),
+		AUTO("auto", "Auto", "Safe features run everywhere. The rest runs in singleplayer and on your safelist."),
+		SAFE_ONLY("safe", "Safe only", "Only safe features run, also on your safelist."),
+		ALL_ON("on", "All on", "Every feature may run, also on servers not on your safelist. Goes back to Auto when you leave."),
 		ALL_OFF("off", "All off", "No feature runs."),
 	}
 

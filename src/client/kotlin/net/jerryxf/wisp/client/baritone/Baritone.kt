@@ -61,6 +61,13 @@ object Baritone {
 		}
 	}
 
+	/** Whether this chat message is a command for Baritone, which it keeps from being sent. */
+	fun takes(message: String): Boolean = isInstalled && try {
+		BaritoneSettings.takes(message)
+	} catch (_: LinkageError) {
+		false
+	}
+
 	fun saveIfChanged() {
 		if (groups.isNotEmpty()) BaritoneSettings.saveIfChanged()
 	}

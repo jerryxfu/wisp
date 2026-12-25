@@ -8,6 +8,9 @@ import net.minecraft.gizmos.TextGizmo
 import net.minecraft.util.ARGB
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * World-space primitives, built on vanilla's gizmo system (the one the F3 debug renderers use).
@@ -20,9 +23,26 @@ object Draw {
 	/** Opaque ARGB from a 0xRRGGBB literal. */
 	fun rgb(rgb: Int): Int = ARGB.opaque(rgb)
 
+	/** The color, more see-through. [visible] is from 0 to 1. */
+	fun faded(color: Int, visible: Double): Int = ARGB.color((ARGB.alpha(color) * visible).roundToInt(), color)
+
+	/** To stay readable far away, where it would otherwise get as small as everything else. */
+	fun labelScale(distance: Double): Float = (0.5 * max(1.0, distance / 14)).toFloat()
+
+	/** Only the corners of a box, so that what is inside stays easy to see. */
+	fun corners(box: AABB, color: Int, lineWidth: Float = 2f, throughWalls: Boolean = false) {
+		val length = min(min(box.xsize, box.ysize), box.zsize) * 0.3
+		for (x in 0..1) for (y in 0..1) for (z in 0..1) {
+			val corner = Vec3(if (x == 0) box.minX else box.maxX, if (y == 0) box.minY else box.maxY, if (z == 0) box.minZ else box.maxZ)
+			line(corner, corner.add(length * (1 - 2 * x), 0.0, 0.0), color, lineWidth, throughWalls)
+			line(corner, corner.add(0.0, length * (1 - 2 * y), 0.0), color, lineWidth, throughWalls)
+			line(corner, corner.add(0.0, 0.0, length * (1 - 2 * z)), color, lineWidth, throughWalls)
+		}
+	}
+
 	/** Outlined box. [fillAlpha] above 0 also fills the faces with the same color at that opacity. */
 	fun box(box: AABB, color: Int, fillAlpha: Float = 0f, lineWidth: Float = 2f, throughWalls: Boolean = false) {
-		val fill = if (fillAlpha > 0f) ARGB.color(fillAlpha, color) else 0
+		val fill = if (fillAlpha > 0f) faded(color, fillAlpha.toDouble()) else 0
 		Gizmos.cuboid(box, GizmoStyle.strokeAndFill(color, lineWidth, fill)).onTop(throughWalls)
 	}
 

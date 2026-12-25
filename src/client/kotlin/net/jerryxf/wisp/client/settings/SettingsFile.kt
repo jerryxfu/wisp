@@ -9,6 +9,7 @@ import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.hud.HudLayout
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketKinds
@@ -46,11 +47,12 @@ object SettingsFile {
 		(json.get("packets") as? JsonObject)?.let(PacketKinds::read)
 		attempt("saved_packets") { json.getAsJsonArray("saved_packets")?.let(OwnPackets::read) }
 		attempt("saved_panel_open") { json.get("saved_panel_open")?.let { SavedPanel.unfolded = it.asBoolean } }
+		attempt("protection_panel_open") { json.get("protection_panel_open")?.let { ProtectionPanel.unfolded = it.asBoolean } }
 		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
 		for (feature in Features.all) {
 			val values = features.get(feature.id) as? JsonObject ?: continue
-			for (option in feature.options + feature.enabled) {
+			for (option in feature.options + feature.elsewhere + feature.enabled) {
 				val value = values.get(option.key) ?: continue
 				attempt("${feature.id}.${option.key}") { option.read(value) }
 			}
@@ -80,7 +82,7 @@ object SettingsFile {
 			for (feature in Features.all) {
 				add(feature.id, JsonObject().apply {
 					add(feature.enabled.key, feature.enabled.write())
-					for (option in feature.options) add(option.key, option.write())
+					for (option in feature.options + feature.elsewhere) add(option.key, option.write())
 				})
 			}
 		})
@@ -88,6 +90,7 @@ object SettingsFile {
 		add("saved_packets", OwnPackets.write())
 		addProperty("packet_panel_open", PacketPanel.unfolded)
 		addProperty("saved_panel_open", SavedPanel.unfolded)
+		addProperty("protection_panel_open", ProtectionPanel.unfolded)
 		add("layout", HudLayout.write())
 		add("servers", JsonArray().also { array -> ServerAccess.servers.forEach(array::add) })
 	}

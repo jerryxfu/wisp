@@ -1,11 +1,14 @@
 package net.jerryxf.wisp.test
 
 import com.mojang.blaze3d.platform.InputConstants
+import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraHud
+import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.health.ServerInfo
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.menu.SearchWords
 import net.jerryxf.wisp.client.menu.WispScreen
@@ -29,6 +32,9 @@ import net.jerryxf.wisp.client.settings.SettingsFile
 import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
+import net.minecraft.network.protocol.common.custom.DiscardedPayload
+import net.minecraft.resources.Identifier
 import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.Properties
@@ -155,7 +161,7 @@ class WispClientGameTest : FabricClientGameTest {
 
 		context.input.pressKey(MenuAccess.key)
 		context.waitForScreen(WispScreen::class.java)
-		context.click("Entity boxes")
+		context.click("ESP")
 		check(EntityEsp.enabled) { "clicking the switch did not turn entity boxes on" }
 		context.liveScreenshot("wisp-menu-singleplayer")
 		context.click("Expand")
@@ -183,11 +189,11 @@ class WispClientGameTest : FabricClientGameTest {
 
 		// Every word has to match, and what matches in a folded feature unfolds it.
 		context.click("Collapse all")
-		check(context.count("Expand") == Features.all.size) { "collapse all left something open" }
+		check(context.count("Expand") == Features.all.count { it.options.isNotEmpty() }) { "collapse all left something open" }
 		context.click("Search")
-		context.input.typeChars("boxes walls cross")
+		context.input.typeChars("esp walls cross")
 		context.waitTick()
-		check(context.count("Collapse") == 1 && context.count("Expand") == 0) { "the search should leave only entity boxes, unfolded" }
+		check(context.count("Collapse") == 1 && context.count("Expand") == 0) { "the search should leave only ESP, unfolded" }
 		context.liveScreenshot("wisp-menu-search")
 		context.click("Collapse")
 		check(context.count("Expand") == 1) { "a feature unfolded by the search cannot be folded" }
@@ -197,7 +203,7 @@ class WispClientGameTest : FabricClientGameTest {
 		check(context.count("Collapse") == 1) { "typing on should unfold it again" }
 		context.setScreen { WispScreen(null) }
 		context.click("Expand all")
-		check(context.count("Collapse") == Features.all.size) { "expand all left something closed" }
+		check(context.count("Collapse") == Features.all.count { it.options.isNotEmpty() }) { "expand all left something closed" }
 		context.input.resizeWindow(1600, 1000)
 		context.waitTicks(3)
 		context.liveScreenshot("wisp-menu-large")
@@ -265,8 +271,7 @@ class WispClientGameTest : FabricClientGameTest {
 				context.liveScreenshot("wisp-menu-unlisted")
 				context.click("Allow on this server")
 				check(context.fromClient { ServerAccess.servers } == listOf(address)) { "the button did not list the server" }
-				context.click("Servers")
-				context.liveScreenshot("wisp-menu-servers")
+				serverPage(context)
 				context.setScreen { null }
 				context.checkRestricted(server, running = true)
 
@@ -282,7 +287,7 @@ class WispClientGameTest : FabricClientGameTest {
 				check(PacketLog.tail(1).isEmpty() && EntityEsp.lastDrawn == 0) { "something still runs with everything off" }
 
 				// And off the list, where only "All on" lets everything run.
-				context.click("Remove from list")
+				context.click("Remove from safelist")
 				context.click("Auto")
 				context.checkRestricted(server, running = false)
 				context.click("All on")
@@ -309,6 +314,41 @@ class WispClientGameTest : FabricClientGameTest {
 			}
 		}
 		check(context.fromClient { ServerAccess.place } == Place.NOWHERE && !MasterSwitch.allowsRestricted) { "still allowed after leaving" }
+	}
+
+	/** The server page, open in the menu, on a server that is on the safelist. */
+	private fun serverPage(context: ClientGameTestContext) {
+		context.click("Server")
+		context.waitTicks(60)
+		context.onClient {
+			check(ServerInfo.players == "1 / 5" && ServerInfo.software != null) { "players ${ServerInfo.players}, software ${ServerInfo.software}" }
+			check((ServerInfo.viewDistance ?: 0) > 1 && (ServerInfo.simulationDistance ?: 0) > 1 && ServerInfo.onlineMode != null) { "the join packet was not read" }
+			check(ServerHealth.speedText.first != "-" && ServerHealth.pingText.first.endsWith(" ms")) { "${ServerHealth.speedText}, ${ServerHealth.pingText}" }
+		}
+		// Plugins only give themselves away on servers that have them, so these are made up.
+		context.onClient {
+			val connection = it.connection!!
+			for (command in listOf("essentials:home", "essentials:tpa", "bukkit:plugins")) connection.commands.register(LiteralArgumentBuilder.literal(command))
+			ServerInfo.onReceive(connection.connection, ClientboundCustomPayloadPacket(DiscardedPayload(Identifier.parse("voicechat:state"))))
+		}
+		context.waitTicks(2)
+		context.onClient {
+			val found = ServerInfo.plugins().associate { plugin -> plugin.name to plugin.from }
+			check(found["essentials"] == "/home, /tpa" && found["Simple Voice Chat"] == "channel voicechat:state" && found.size == 2) { "found $found" }
+		}
+		context.liveScreenshot("wisp-menu-server")
+		context.click("Expand")
+		context.liveScreenshot("wisp-menu-server-plugins")
+		context.click("Collapse")
+
+		// The feature is off, but the page still shows how the server is doing.
+		context.onClient { ServerHealth.enabled = false }
+		context.waitTicks(60)
+		check(context.fromClient { ServerHealth.speedText.first } != "-") { "the page needs the feature to be on" }
+		context.click("Features")
+		context.waitTicks(2)
+		check(context.fromClient { ServerHealth.speedText.first } == "-") { "it still watches the server after the page was left" }
+		context.onClient { ServerHealth.enabled = true }
 	}
 
 	/** Both kinds of restricted feature, with their switches on. */

@@ -4,6 +4,8 @@ import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.baritone.SettingGroup
+import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.health.ServerInfo
 import net.jerryxf.wisp.client.hud.LayoutScreen
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
@@ -12,6 +14,7 @@ import net.jerryxf.wisp.client.net.PacketKind
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.net.SavedPacket
+import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
@@ -38,7 +41,7 @@ import kotlin.math.min
  * Baritone's settings is only there when Baritone is.
  */
 class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")), RowContext {
-	private enum class Page(val label: String) { FEATURES("Features"), SERVERS("Servers"), PACKETS("Packets"), BARITONE("Baritone") }
+	private enum class Page(val label: String) { FEATURES("Features"), SERVER("Server"), CLIENT("Client"), PACKETS("Packets"), BARITONE("Baritone") }
 
 	// Kept in fields because resizing the window builds all widgets again.
 	private var page = Page.FEATURES
@@ -64,6 +67,17 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 	private var tab = Tab.SENT
 	private var tabs = emptyList<SegmentButton>()
+
+	/** For everything that goes one way, above the list with the packets. */
+	private class AllDelay(val label: String, val option: Option.Slider) {
+		var slider: OptionSlider? = null
+	}
+
+	private val allDelays = listOf(AllDelay("Delay all sent", Features.delayAllSent), AllDelay("received", Features.delayAllReceived))
+
+	/** What the server page last showed as found. */
+	private var plugins = emptyList<ServerInfo.Found>()
+	private var place = ServerAccess.place
 
 	/** To come back to the same place from the actions of a packet. */
 	private var scroll = 0.0
@@ -95,17 +109,15 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			val count = {
 				when (entry) {
 					Page.FEATURES -> "(${Features.all.count { it.enabled.get() }}/${Features.all.size})"
-					Page.SERVERS -> "(${ServerAccess.servers.size})"
-					Page.PACKETS -> "(${PacketKinds.all.count { it.isChanged }})"
+					Page.SERVER, Page.CLIENT -> ""
+					Page.PACKETS -> "(${PacketKinds.all.count { it.isChanged } + allDelays.count { it.option.get() > 0 }})"
 					Page.BARITONE -> "(${Baritone.groups.sumOf { it.changed }})"
 				}
 			}
-			val button = PageButton(entry.label, count, { page == entry }) {
-				page = entry
-				refresh()
-				list.setScrollAmount(0.0)
-			}
-			button.setRectangle(SIDEBAR_WIDTH, 18, left, bodyTop + index * 20)
+			val button = PageButton(entry.label, count, { page == entry }) { openPage(entry) }
+			// Closer together when they would otherwise reach the buttons at the bottom.
+			val step = min(20, (height - 51 - bodyTop) / pages.size)
+			button.setRectangle(SIDEBAR_WIDTH, min(18, step - 1), left, bodyTop + index * step)
 			addRenderableWidget(button)
 		}
 
@@ -136,12 +148,20 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 				list.setScrollAmount(0.0)
 			}
 		}
-		PacketControls.place(tabs, listLeft, bodyTop + CONTROL_HEIGHT + 4)
+		PacketControls.place(tabs, listLeft + font.width(FIND) + 6, bodyTop + 2 * (CONTROL_HEIGHT + 4))
+		val sliderWidth = min(CONTROL_WIDTH, (right - listLeft - allDelays.sumOf { font.width(it.label) + 6 } - 10) / 2)
+		var delayLeft = listLeft
+		for (delay in allDelays) {
+			delay.slider = addRenderableWidget(OptionSlider(delay.option, sliderWidth)).also {
+				it.setPosition(delayLeft + font.width(delay.label) + 6, bodyTop + CONTROL_HEIGHT + 4)
+				delayLeft = it.right + 10
+			}
+		}
 		tabs.forEach(::addRenderableWidget)
 
 		list = addRenderableWidget(RowList(minecraft, right - listLeft, 0, listLeft, bodyTop))
 		features = Features.all.map { feature ->
-			Section(feature, FeatureRow(feature, list.rowWidth, this), feature.options.map { OptionRow(it, this) })
+			Section(feature, FeatureRow(feature, list.rowWidth, this, pageOf(feature)?.let { { openPage(it) } }), feature.options.map { OptionRow(it, this) })
 		}
 		groups = Baritone.groups.map { group ->
 			Section(group, GroupRow(group, this), group.settings.map { SettingRow(it, list.rowWidth, this) })
@@ -157,6 +177,20 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		addRenderableWidget(FlatButton("Done", SIDEBAR_WIDTH, 19) { onClose() }).setPosition(left, height - 27)
 		refresh()
 		list.setScrollAmount(scroll)
+	}
+
+	private fun openPage(opened: Page) {
+		page = opened
+		refresh()
+		list.setScrollAmount(0.0)
+	}
+
+	/** The page that belongs to a feature. */
+	private fun pageOf(feature: Feature): Page? = when (feature) {
+		Features.serverHealth -> Page.SERVER
+		Features.packetControl -> Page.PACKETS
+		Features.crashProtection -> Page.CLIENT
+		else -> null
 	}
 
 	private fun packetSection(group: PacketGroup) =
@@ -232,7 +266,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	private fun refresh() {
 		shown = when (page) {
 			Page.FEATURES -> features.filter { matches(it.owner as Feature) }
-			Page.SERVERS -> emptyList()
+			Page.SERVER, Page.CLIENT -> emptyList()
 			Page.PACKETS -> when (tab) {
 				Tab.SENT -> sentPackets.mapNotNull(::foundPackets)
 				Tab.RECEIVED -> receivedPackets.mapNotNull(::foundPackets)
@@ -240,17 +274,48 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			}
 			Page.BARITONE -> groups.mapNotNull(::found)
 		}
-		val listTop = bodyTop + (CONTROL_HEIGHT + 4) * (if (page == Page.PACKETS) 2 else 1) + 2
+		val listTop = bodyTop + (CONTROL_HEIGHT + 4) * (if (page == Page.PACKETS) 3 else 1) + 2
 		list.updateSizeAndPosition(list.width, height - listTop - 8, list.x, listTop)
 		tabs.forEach { it.visible = page == Page.PACKETS }
+		allDelays.forEach { it.slider?.visible = page == Page.PACKETS }
+		ServerHealth.onPage = page == Page.SERVER
 		for (section in shown) section.head.updateFoldButton()
 		list.show(
-			if (page == Page.SERVERS) listOf(addServer) + serverRows()
-			else shown.flatMap { if (isUnfolded(it.owner)) listOf(it.head) + it.rows else listOf(it.head) }
-				.ifEmpty { listOf(NoteRow(noMatch(), list.rowWidth)) }
+			when (page) {
+				Page.SERVER -> serverPage()
+				Page.CLIENT -> clientPage()
+				Page.FEATURES -> Features.groups.flatMap { (name, group) ->
+					val rows = shown.filter { it.owner in group }.flatMap(::rowsOf)
+					if (rows.isEmpty()) rows else listOf(GroupTitleRow(name)) + rows
+				}
+				else -> shown.flatMap(::rowsOf)
+			}.ifEmpty { listOf(NoteRow(noMatch(), list.rowWidth)) }
 		)
-		foldButtons.forEach { it.visible = page != Page.SERVERS }
+		foldButtons.forEach { it.visible = page != Page.SERVER && page != Page.CLIENT }
 		updateListServer()
+	}
+
+	private fun rowsOf(section: Section): List<Row> = if (isUnfolded(section.owner)) listOf(section.head) + section.rows else listOf(section.head)
+
+	/** How the game is doing, and what protects it. */
+	private fun clientPage(): List<Row> {
+		val feature = Features.crashProtection
+		val rows = (feature.elsewhere - Features.pinProtection).map { it.name to OptionRow(it, this) }.toMutableList<Pair<String, Row>>()
+		fun fixed(name: String, value: () -> Int, why: String) = name to FixedRow(name, { CrashProtection.count(value()) }, why, list.rowWidth, words)
+		// Behind the limit for entities, which the first one follows.
+		rows.addAll(1, listOf(
+			fixed(
+				"Suspend entities above", { CrashProtection.maxEntities * CrashProtection.FREEZE_FACTOR },
+				"Stops hidden entities from ticking, moving, or making sounds or particles.",
+			),
+			fixed(
+				"Max new particles per tick", { CrashProtection.MAX_NEW_PARTICLES },
+				"Minecraft already has a rendering cap of 16,384, but one packet can still ask for a billion particles, and the game would try to create them all. Anything over this limit gets skipped.",
+			),
+		))
+		if (words.isEmpty) return listOf(clientCard(), SwitchRow(feature, Features.pinProtection, words)) + rows.map { it.second }
+		val found = rows.filter { (name, _) -> words.match(listOf(feature.name, name)) }
+		return if (found.isEmpty()) emptyList() else listOf(SwitchRow(feature, Features.pinProtection, words)) + found.map { it.second }
 	}
 
 	private fun noMatch(): String {
@@ -291,6 +356,28 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		group.kinds.count { which(it) && matches(group, it) }
 	}
 
+	/** The server the player is on, what was found on it, and the safelist. A search is only for the last two. */
+	private fun serverPage(): List<Row> {
+		place = ServerAccess.place
+		plugins = pluginsHere()
+		val rows = ArrayList<Row>()
+		if (words.isEmpty) rows += if (place == Place.NOWHERE) NoteRow("Join a server to see how it is doing and what runs on it.", list.rowWidth) else serverCard()
+		val found = plugins.filter { words.match(listOf(it.name, it.from)) }
+		if (found.isNotEmpty()) {
+			rows += PluginsRow(this, found).also { it.updateFoldButton() }
+			if (isUnfolded(PluginsRow)) found.mapTo(rows) { PluginRow(it, words) }
+		} else if (words.isEmpty && place != Place.NOWHERE && place != Place.SINGLEPLAYER) {
+			rows += NoteRow("No plugins or mods found. That does not mean there are none.", list.rowWidth)
+		}
+		rows += TitleRow("Safelist (${ServerAccess.servers.size})", "Everything may run here on Auto.")
+		rows += addServer
+		return rows + serverRows()
+	}
+
+	/** Not in singleplayer, where those are the mods the player has. */
+	private fun pluginsHere(): List<ServerInfo.Found> =
+		if (ServerAccess.place == Place.NOWHERE || ServerAccess.place == Place.SINGLEPLAYER) emptyList() else ServerInfo.plugins()
+
 	private fun serverRows(): List<Row> {
 		if (ServerAccess.servers.isEmpty()) {
 			return listOf(NoteRow("No servers yet. Join one and press \"Allow on this server\", or type its address above.", list.rowWidth))
@@ -307,7 +394,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 
 	private fun updateListServer() {
 		listServer.visible = ServerAccess.place == Place.LISTED || ServerAccess.place == Place.UNLISTED
-		listServer.message = Component.literal(if (ServerAccess.place == Place.LISTED) "Remove from list" else "Allow on this server")
+		listServer.message = Component.literal(if (ServerAccess.place == Place.LISTED) "Remove from safelist" else "Allow on this server")
 	}
 
 	private fun toggleThisServer() {
@@ -319,6 +406,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	override fun tick() {
 		updateListServer()
 		Baritone.saveIfChanged()
+		// The server may tell more while the page is open.
+		if (page == Page.SERVER && (place != ServerAccess.place || plugins != pluginsHere())) refresh()
 	}
 
 	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
@@ -343,8 +432,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		val place = when (ServerAccess.place) {
 			Place.NOWHERE -> "Not in a world"
 			Place.SINGLEPLAYER -> "Singleplayer"
-			Place.LISTED -> "$server is on your list"
-			Place.UNLISTED -> "$server is not on your list"
+			Place.LISTED -> "$server is on your safelist"
+			Place.UNLISTED -> "$server is not on your safelist"
 			Place.UNKNOWN -> "This server has no address to list"
 		}
 		val restricted = Features.all.filter { it.needsPermission }.joinToString(", ") { it.name }
@@ -352,7 +441,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			MasterSwitch.mode == Mode.ALL_OFF -> "No feature runs." to Colors.GRAY
 			MasterSwitch.mode == Mode.ALL_ON && !ServerAccess.trusted -> "Everything may run, until you leave." to Colors.RED
 			MasterSwitch.allowsRestricted -> "Everything may run." to Colors.GREEN
-			MasterSwitch.mode == Mode.AUTO && ServerAccess.place == Place.NOWHERE -> "Only in singleplayer and on listed servers: $restricted" to Colors.GRAY
+			MasterSwitch.mode == Mode.AUTO && ServerAccess.place == Place.NOWHERE -> "Only in singleplayer and on your safelist: $restricted" to Colors.GRAY
 			MasterSwitch.mode == Mode.AUTO -> "Off here: $restricted" to Colors.ORANGE
 			else -> "Off: $restricted" to Colors.ORANGE
 		}
@@ -378,21 +467,25 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		graphics.text(font, if (Baritone.enabled) "May run on every server." else "Stopped until you switch it on.", left + 14 + font.width(name), top + 6, Colors.TEXT_MUTED)
 	}
 
-	/** Next to the tabs: whether anything that is chosen on this page can happen. */
+	/** The texts in front of the sliders and the tabs. Behind the tabs: whether anything that is chosen on this page can happen. */
 	private fun extractPacketState(graphics: GuiGraphicsExtractor) {
+		for (delay in allDelays) delay.slider?.let { graphics.text(font, delay.label, it.x - 6 - font.width(delay.label), it.y + 5, Colors.TEXT) }
+		graphics.text(font, FIND, tabs.first().x - 6 - font.width(FIND), tabs.first().y + 5, Colors.TEXT)
 		val held = PacketDelay.onHold
-		val (text, color) = when {
-			!PacketTap.control -> "Packet control is off" to Colors.TEXT_MUTED
-			!MasterSwitch.allowsRestricted && ServerAccess.place != Place.NOWHERE -> "Off here" to Colors.ORANGE
-			held > 0 -> "$held on hold" to Colors.ORANGE
+		val (texts, color) = when {
+			!PacketTap.control -> listOf("Packet control is off", "Off") to Colors.TEXT_MUTED
+			!MasterSwitch.allowsRestricted && ServerAccess.place != Place.NOWHERE -> listOf("Off here") to Colors.ORANGE
+			held > 0 -> listOf("$held on hold", "$held held") to Colors.ORANGE
 			else -> return
 		}
-		val start = tabs.last().right + 8
-		graphics.text(font, font.plainSubstrByWidth(text, right - start), start, tabs.last().y + 5, color)
+		val start = tabs.last().right + 6
+		val text = texts.firstOrNull { font.width(it) <= right - start } ?: texts.last()
+		graphics.text(font, text, start, tabs.last().y + 5, color)
 	}
 
 	/** Also runs when something else replaces the screen, such as being disconnected. */
 	override fun removed() {
+		ServerHealth.onPage = false
 		scroll = list.scrollAmount()
 		for (section in features + groups + sentPackets + receivedPackets) section.rows.forEach(Row::apply)
 		SettingsFile.saveIfChanged()
@@ -406,6 +499,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		const val BANNER_BOTTOM = 76
 		const val STRIP_HEIGHT = 20
 		const val SIDEBAR_WIDTH = 90
+		const val FIND = "Find packets:"
 
 		val VERSIONS: String = FabricLoader.getInstance().getModContainer(Wisp.MOD_ID).orElseThrow().metadata.version.friendlyString
 			.let { "Minecraft ${SharedConstants.getCurrentVersion().name()}, Wisp $it" }

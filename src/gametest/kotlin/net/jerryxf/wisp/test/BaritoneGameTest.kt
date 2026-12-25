@@ -39,7 +39,7 @@ class BaritoneGameTest : FabricClientGameTest {
 				page(context)
 				switch(context, world.server)
 			} else {
-				check(context.count("Baritone") == 0 && context.count("Baritone may run") == 0 && context.count("Servers") == 1) { "Baritone is in the menu without being there" }
+				check(context.count("Baritone") == 0 && context.count("Baritone may run") == 0 && context.count("Server") == 1) { "Baritone is in the menu without being there" }
 			}
 			context.setScreen { null }
 			// Leaving cancels everything, which Baritone does not allow every task to survive.

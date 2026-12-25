@@ -29,6 +29,14 @@
 			{
 				"value": "net.jerryxf.wisp.test.PacketsGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.ProtectionGameTest",
+				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.ExtrasGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

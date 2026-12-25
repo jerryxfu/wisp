@@ -2,6 +2,7 @@ package net.jerryxf.wisp.client.net
 
 import io.netty.channel.ChannelFutureListener
 import net.jerryxf.wisp.client.health.ServerHealth
+import net.jerryxf.wisp.client.health.ServerInfo
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.network.Connection
 import net.minecraft.network.ConnectionProtocol
@@ -51,6 +52,7 @@ object PacketTap {
 	@JvmStatic
 	fun onReceive(connection: Connection, packet: Packet<*>): Boolean {
 		if (!isClientSide(connection)) return false
+		ServerInfo.onReceive(connection, packet)
 
 		if (packet.isTerminal || !isPlay(connection)) {
 			PacketDelay.flushInbound()

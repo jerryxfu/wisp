@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
+import net.jerryxf.wisp.client.hud.Alerts
 import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.hud.HudLayout
 import net.jerryxf.wisp.client.hud.HudPart
@@ -160,8 +161,8 @@ object ElytraHud {
 	val wearPart = HudPart(
 		"elytra_wear", "Elytra durability", isOn = { enabled && wearSign },
 		size = { Minecraft.getInstance().font.width("ELYTRA LOW ~0:59") + 11 to 15 },
-		// Under where the server's signs are.
-		home = { screenWidth, _, width, _ -> screenWidth / 2 - width / 2 to 56 },
+		// Under the alerts, with room for one.
+		home = { screenWidth, _, width, _ -> screenWidth / 2 - width / 2 to Alerts.TOP + Alerts.STEP * max(1, Alerts.count) },
 		sample = { graphics, part -> drawWear(graphics, Minecraft.getInstance().font, part, ElytraTime(45, exact = true)) },
 	)
 

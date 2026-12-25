@@ -169,8 +169,8 @@ internal class PageButton(label: String, private val count: () -> String, privat
 		else if (isLit) graphics.fill(x, y, right, bottom, Colors.HOVER)
 		if (isLit && !isHovered()) graphics.outline(x, y, width, height, Colors.MAIN)
 		val font = Minecraft.getInstance().font
-		graphics.text(font, message, x + 6, y + 5, if (isOpen()) Colors.TEXT else Colors.TEXT_MUTED)
-		graphics.text(font, count(), x + 10 + font.width(message), y + 5, Colors.TEXT_MUTED)
+		graphics.text(font, message, x + 6, y + (height - 7) / 2, if (isOpen()) Colors.TEXT else Colors.TEXT_MUTED)
+		graphics.text(font, count(), x + 10 + font.width(message), y + (height - 7) / 2, Colors.TEXT_MUTED)
 	}
 
 	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)

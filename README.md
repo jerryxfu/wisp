@@ -6,7 +6,7 @@ It guides elytra flight, shows how the server is doing, draws in the world, show
 ## Menu
 
 Open it with `J` (change it under Controls), the Wisp button on the pause screen, `/wisp menu`, or
-Mod Menu. Every feature has a switch, and a click on its row shows its options. The numbers behind a name are
+Mod Menu. Every feature has a switch, and a click on its row shows its options. `Open >` goes to the page that belongs to it. The numbers behind a name are
 how many are on. Settings are saved in `config/wisp.json` within a second of a change.
 
 The search finds features and options that have every word you type, in any order.
@@ -15,18 +15,34 @@ The master switch in the banner counts for the whole mod. A feature's own switch
 
 | Master switch | What may run |
 |---|---|
-| Auto | Safe features everywhere, the rest in singleplayer and on servers on your list |
-| Safe only | Safe features, also on listed servers |
-| All on | Everything, also on servers not on your list. Goes back to Auto when you leave, and is never saved |
+| Auto | Safe features everywhere, the rest in singleplayer and on servers on your safelist |
+| Safe only | Safe features, also on your safelist |
+| All on | Everything, also on servers not on your safelist. Goes back to Auto when you leave, and is never saved |
 | All off | Nothing |
 
-## Server list
+## Server page
 
-Entity boxes and packet control break the rules of most public servers. On Auto they only run
-in singleplayer and on servers on your list, whatever their own switches say. Everywhere else the
+At the top is the server you are on:
+
+| Shown | Where it comes from |
+|---|---|
+| TPS, ping | Measured by Wisp, see [Server health display](#server-health-display). Also with that feature off, while the page is open |
+| Players | The player list, and the limit the server gives |
+| Software | What the server calls itself, such as `Paper` or a proxy in front of it. It can say anything |
+| Version | From the server list. `-` when you did not join from there, or were transferred |
+| Online mode, view distance, simulation, secure chat | What the server says when you join. Behind a proxy, online mode is often off |
+
+`Plugins and mods found` lists what gives itself away, with how: by a command with its name in front, such as
+`essentials:home`, or by a channel for packets of its own. There can always be more: a server can hide those names, and many plugins have neither.
+Wisp only reads what every player gets, and asks for nothing extra except the ping.
+
+### Safelist
+
+ESP and packet control break the rules of most public servers. On Auto they only run
+in singleplayer and on servers on your safelist, whatever their own switches say. Everywhere else the
 menu marks them "Off here".
 
-Add the server you are on with `Allow on this server`, or type an address on the Servers page.
+Add the server you are on with `Allow on this server`, or type an address on the Server page.
 Addresses have to match exactly: `example.net` and `play.example.net` are two entries. When a
 server transfers you to another address, that address has to be on the list too. Realms cannot be
 added.
@@ -46,6 +62,47 @@ In Lunar Client, `HUD Caching` draws everything on the screen only 20 times per 
 Places are saved as a share of the screen, so they fit in another window and at another GUI scale. Text lines up with
 whatever is closest, the edge of the screen or the crosshair. The flight path marker has no fixed place, so it is not there.
 
+## ESP
+
+Extrasensory perception: players are light blue, hostile mobs red, other mobs green and dropped items yellow. The further away, the more it fades.
+
+- `Shape` is the outline of the mob itself, the one the game draws around what glows. Too far away for the game to draw it, it is a box.
+- `Box` is only the corners of a box, and see-through right in front of you.
+
+Without `Through walls` only what is in sight gets an outline.
+
+## Block markers
+
+Shift and a middle click highlight the block you look at, up to 256 blocks away, and show how far it is. It goes away by itself, after a minute until you change that,
+or when you do the same again. Markers are never saved, and are gone when you leave. Without Shift, a middle click only picks the block, as always.
+When you change the game's `Pick Block` key, this goes along.
+
+## Chat lock
+
+With it on, a chat message is not sent. It shows in your own chat as `Not sent`, with `[Send it]` in front to send it after all.
+Commands always go through, also `/msg` and those of Baritone, such as `#goto`.
+
+## Client page
+
+At the top is how your own game is doing: frames per second, memory, and how many entities and particles there are.
+Below it is `Crash protection`, for when there is far too much to draw, by accident or because someone wants your game to crash:
+
+| Limit | What happens |
+|---|---|
+| Max entities drawn | Only the nearest ones are drawn, 1000 until you change it. What you ride and other players come first |
+| Suspend entities above | Always twice the limit for drawing. Hidden entities then also stop ticking, moving, making sounds and spawning particles, until there are fewer or you get near |
+| Max new particles per tick | 32,768, twice what the game shows. One packet can ask for billions, and the game would try to make them all, so the rest of such a packet is skipped |
+
+`TOO MANY ENTITIES` or `TOO MANY PARTICLES` shows for as long as it lasts. `LOW MEMORY` shows when more than 90% has been in use for 3 seconds: being
+full for a moment is normal, but when it stays full the game can soon freeze or crash. Protection only changes what you see: hidden entities are
+still there, and the server cannot tell. Wisp never throws them away, because the server sends each one only once. ESP leaves out the hidden ones too.
+
+`Pin` puts a panel with the frames, entities and particles and the entity slider next to your inventory and every other menu with slots.
+Fold it with a click on its top, or drag it there to move it, like the packet panels.
+
+It makes a crash less likely, not impossible. Data that is too
+big can crash the game before there is anything to hide.
+
 ## Packets
 
 A packet is one message between the game and the server. The Packets page has every kind there is while playing: 68 that you send
@@ -59,7 +116,9 @@ since the game started, and in orange what goes wrong without it.
 | `Hold` | It waits until you release it |
 | `Drop` | It never arrives |
 
-Anything but `Normal` turns on Packet control, and only works in singleplayer and on servers on your list.
+Anything but `Normal` turns on Packet control, and only works in singleplayer and on servers on your safelist.
+
+`Delay all sent` and `received`, above the list, delay every packet that goes that way and has no time of its own. They need Packet control too.
 
 `Actions >` opens a packet, with what was in the latest one:
 
@@ -155,14 +214,14 @@ A name in blue means the setting is not at its default, and `Reset` puts it back
 Baritone and the groups count those. Text you type is applied on Enter or when you leave the box. It
 is orange until then, and red when Baritone cannot use it.
 
-Baritone has a switch of its own, under the master switch. It is only on or off: the server list and
+Baritone has a switch of its own, under the master switch. It is only on or off: the safelist and
 the master switch do not count for Baritone. Off stops what it is doing, and it does nothing until it
 is on again. It does not go on with what it was doing then. Its settings can still be changed.
 
-## Server health
+## Server health display
 
 At the top left, until you move it: how fast the server runs, in ticks per second (20 is full speed, averaged over 5 seconds), and
-your ping. The line hides behind F3. When something is wrong, a sign at the top counts the seconds:
+your ping. The line hides behind F3. When something is wrong, an alert at the top counts the seconds:
 
 | Sign | Meaning |
 |---|---|
@@ -186,11 +245,12 @@ same settings as the menu. A flag without a value toggles it.
 | `/wisp menu` | Open the menu |
 | `/wisp layout` | Move the parts of the display |
 | `/wisp mode auto\|safe\|on\|off` | Master switch |
-| `/wisp esp` | Toggle entity boxes |
+| `/wisp esp` | Toggle ESP |
 | `/wisp esp tracers\|labels\|walls [true\|false]` | Lines from the crosshair, name and distance labels, draw through walls |
 | `/wisp esp target players\|hostile\|passive\|items` | Toggle a category |
 | `/wisp esp range <blocks>` | Maximum distance |
 | `/wisp mark` | Mark or unmark the block you are looking at; `/wisp mark clear` removes all |
+| `/wisp chat off\|on` | Stop sending chat messages, or send them again |
 | `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
 | `/wisp packets delay <packet> <ms>` | Delay a packet (0 to 10000) |
 | `/wisp packets delay out\|in\|both <ms>` | Delay everything that is sent or received |
@@ -218,17 +278,19 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
-| `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown) |
-| `src/client/kotlin/.../hud` | `HudPart` (a part of the display and its place), `HudLayout` (all of them), `LayoutScreen` (moves them), `GuardedElement` (switches a part off when drawing it fails, instead of closing the game), `Shapes` |
-| `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the server list), `SettingsFile` |
+| `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
+| `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
+| `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
+| `src/client/kotlin/.../hud` | `HudPart` (a part of the display and its place), `HudLayout` (all of them), `Alerts` (the signs that something is wrong, stacked), `LayoutScreen` (moves them), `GuardedElement` (switches a part off when drawing it fails, instead of closing the game), `Shapes` |
+| `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
-| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel` and `SavedPanel`, the panels in the inventory |
-| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook) |
+| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel` and `ProtectionPanel`, the panels in the inventory |
+| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `EntityRendererMixin` (outlines), `MinecraftMixin` (Shift and a middle click) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
 To add something to the display, draw it through a `GuardedElement`, and give it a `HudPart` in `HudLayout` to make it movable.
 
-To add a feature, give it an entry in `Features`: that is its row in the menu and its place in the
+To add a feature, give it an entry in `Features`, in one of its groups: that is its row in the menu and its place in the
 settings file. Its code must check `MasterSwitch.allowsSafe`, or `allowsRestricted` with
 `needsPermission = true`.
 
@@ -245,7 +307,7 @@ Needs JDK 25. Open the folder in IntelliJ and let it import the Gradle project; 
 | `./gradlew runClient` | Start the dev client |
 | `./gradlew runClient -Paudit` | Start, apply every mixin of every mod, quit. Fails if an injection no longer matches |
 | `./gradlew runClientGameTest` | Join a temporary world and a local server, exercise rendering, packets, the menu, the server list and the elytra flight directors, save screenshots in `build/run/clientGameTest/screenshots/` |
-| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health`, `layout` or `packets` for another one |
+| `./gradlew runClientGameTest -Ponly=elytra` | Only that test, or `menu`, `baritone`, `health`, `layout`, `packets`, `protection` or `extras` for another one |
 | `./gradlew runClientGameTest -Pbaritone=none` | Without Baritone, or with another build of it: `-Pbaritone=<path of the jar>` |
 | `./gradlew genSources` | Decompile Minecraft so IntelliJ can show and search its source |
 

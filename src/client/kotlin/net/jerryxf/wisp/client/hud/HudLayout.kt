@@ -5,12 +5,13 @@ import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.PacketPanel
+import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.minecraft.client.Minecraft
 
 /** Every [HudPart]. One that is added here can be moved, and its place is saved. */
 object HudLayout {
-	val parts = listOf(ElytraHud.numbersPart, ElytraHud.anglePart, ElytraHud.instructionPart, ElytraHud.wearPart, ServerHealth.linePart, ServerHealth.signPart, PacketPanel.part, SavedPanel.part)
+	val parts = listOf(ElytraHud.numbersPart, ElytraHud.anglePart, ElytraHud.instructionPart, ElytraHud.wearPart, ServerHealth.linePart, Alerts.part, PacketPanel.part, SavedPanel.part, ProtectionPanel.part)
 
 	/** While the parts are being moved they are drawn there, with made-up values. */
 	val isOpen: Boolean get() = Minecraft.getInstance().gui.screen() is LayoutScreen

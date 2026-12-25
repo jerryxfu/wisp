@@ -173,7 +173,7 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 		graphics.text(font, font.fit(kind.words, room - 116), left + 6, top + 18, Colors.TEXT)
 		graphics.text(font, font.fit(source, room), left + 6, top + 31, Colors.TEXT_MUTED)
 		timesBox?.let { graphics.text(font, "Times", it.x - font.width("Times") - 4, it.y + 5, Colors.TEXT_MUTED) }
-		val off = if (canSend && !MasterSwitch.allowsRestricted) "Sending is off here: this server is not on your list" to Colors.ORANGE else null
+		val off = if (canSend && !MasterSwitch.allowsRestricted) "Sending is off here: this server is not on your safelist" to Colors.ORANGE else null
 		(message ?: off)?.let { (text, color) -> graphics.text(font, font.fit(text, room), left + 6, bottom - 14, color) }
 	}
 
