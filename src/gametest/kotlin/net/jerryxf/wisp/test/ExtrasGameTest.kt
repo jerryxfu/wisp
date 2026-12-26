@@ -99,6 +99,22 @@ class ExtrasGameTest : FabricClientGameTest {
 			context.onClient { client -> EntityEsp.labels = false; client.gui.hud.chat.clearMessages(false) }
 			context.waitTicks(3)
 			context.liveScreenshot("wisp-esp-categories")
+			// --- a crossed-out eye on what is invisible, except on decoration --------------------------
+			world.server.runCommand("kill @e[type=!player]")
+			world.server.runCommand("kill @e[type=!player]")
+			// Until the smoke of those is gone.
+			context.waitTicks(40)
+			val unseen = "NoAI:1b,Silent:1b,active_effects:[{id:\"minecraft:invisibility\",duration:-1,show_particles:0b}]"
+			for ((mob, place) in listOf("husk" to "^2 ^ ^5", "cow" to "^-1 ^ ^7", "spider" to "^-6 ^ ^12", "enderman" to "^6 ^ ^24", "villager" to "^-12 ^ ^45")) world.server.runCommand("$summon$mob $place {$unseen}")
+			world.server.runCommand("${summon}pig ^-3 ^ ^6 {NoAI:1b}")
+			world.server.runCommand("${summon}armor_stand ^4 ^ ^6 {Invisible:1b}")
+			context.waitTicks(30)
+			context.onClient { client ->
+				val marked = client.level!!.entitiesForRendering().filter(EntityEsp::isUnseen).map { it.typeHolder().registeredName.substringAfter(':') }.toSet()
+				check(marked == setOf("husk", "cow", "spider", "enderman", "villager")) { "marked as invisible: $marked" }
+				client.gui.hud.chat.clearMessages(false)
+			}
+			context.liveScreenshot("wisp-esp-invisible")
 			// Creepers at, before and out of the range where they notice, and then the same while sneaking.
 			world.server.runCommand("kill @e[type=!player]")
 			for ((index, distance) in listOf(14, 18, 20, 22, 26).withIndex()) world.server.runCommand("${summon}creeper ^${6 - index * 3} ^ ^$distance {NoAI:1b}")
@@ -121,24 +137,51 @@ class ExtrasGameTest : FabricClientGameTest {
 			// A category's tracers without its boxes, and the other way around.
 			context.click("Hostile mobs tracers")
 			context.click("Hostile mobs")
-			check(context.fromClient { EntityEsp.tracerTargets.toList() == listOf(EntityEsp.Target.HOSTILE) && EntityEsp.Target.HOSTILE !in EntityEsp.targets }) { "the two columns are not apart" }
+			check(context.fromClient { EntityEsp.tracerTargets.toList() == listOf(EntityEsp.Target.HOSTILE) && EntityEsp.Target.HOSTILE !in EntityEsp.targets }) { "the first two columns are not apart" }
+			context.click("Dropped items labels, name and distance")
+			check(context.fromClient { EntityEsp.labelTargets.toList() == listOf(EntityEsp.Target.ITEMS) }) { "the labels are not apart: ${EntityEsp.labelTargets}" }
+			// Large and in the smallest window there is.
+			context.liveScreenshot("wisp-menu-esp-columns")
+			context.input.resizeWindow(640, 480)
+			context.waitTicks(3)
+			context.input.setCursorPos(420.0, 400.0) // over the list
+			context.input.scroll(-24.0)
+			context.waitTicks(2)
+			context.liveScreenshot("wisp-menu-esp-small")
+			context.input.resizeWindow(1280, 800)
+			context.waitTicks(3)
 			context.onClient {
 				SettingsFile.saveIfChanged()
 				EntityEsp.tracers = false
+				EntityEsp.labels = false
 				SettingsFile.load()
 			}
-			check(context.fromClient { EntityEsp.tracerTargets.size } == 1) { "the tracers were not saved" }
+			check(context.fromClient { EntityEsp.tracerTargets.size == 1 && EntityEsp.labelTargets.size == 1 }) { "the tracers or labels were not saved" }
 			context.setScreen { null }
 			context.waitTicks(5)
 			context.liveScreenshot("wisp-esp-tracers")
 			context.onClient {
 				// As a file from 1.0.0 has it.
 				val path = SettingsFile.path
-				Files.writeString(path, """{"features":{"entity_boxes":{"tracers":true,"players":true,"hostile":true,"passive":false,"items":true}}}""")
+				Files.writeString(path, """{"features":{"entity_boxes":{"tracers":true,"labels":true,"players":true,"hostile":true,"passive":false,"items":true}}}""")
 				SettingsFile.load()
 			}
 			check(context.fromClient { EntityEsp.tracerTargets.toSet() } == setOf(EntityEsp.Target.PLAYERS, EntityEsp.Target.HOSTILE, EntityEsp.Target.NEUTRAL, EntityEsp.Target.ITEMS)) { "old settings: ${EntityEsp.tracerTargets}" }
-			context.onClient { EntityEsp.tracers = false }
+			check(context.fromClient { EntityEsp.labelTargets == EntityEsp.tracerTargets }) { "old labels: ${EntityEsp.labelTargets}" }
+			// With only labels there is still something to draw.
+			world.server.runCommand("${summon}item ^-1 ^ ^6 {Item:{id:\"minecraft:diamond\"},PickupDelay:32767}")
+			context.onClient {
+				EntityEsp.enabled = true
+				EntityEsp.tracers = false
+				EntityEsp.targets.clear()
+			}
+			context.waitTicks(30)
+			check(context.fromClient { EntityEsp.lastDrawn } > 0) { "labels need a box" }
+			context.liveScreenshot("wisp-esp-labels")
+			context.onClient {
+				EntityEsp.labels = false
+				EntityEsp.targets.addAll(EntityEsp.Target.entries)
+			}
 			context.setScreen { null }
 			context.onClient { EntityEsp.enabled = false }
 		}
@@ -187,6 +230,18 @@ class ExtrasGameTest : FabricClientGameTest {
 		context.onClient {
 			BlockMarks.enabled = true
 			BlockMarks.seconds = 60
+			// Every marker has another color than the one before it.
+			val feet = it.player!!.blockPosition()
+			val colors = (0 until 24).map { step ->
+				BlockMarks.toggle(feet.offset(step % 8 * 2 - 7, -1, 5 + step / 8 * 3))
+				BlockMarks.lastColor
+			}
+			check(colors.zipWithNext().all { (a, b) -> a != b } && colors.toSet().size > 3) { "marker colors: $colors" }
+		}
+		context.waitTicks(3)
+		context.liveScreenshot("wisp-marker-colors")
+		context.onClient {
+			check(BlockMarks.clear() == 24) { "not all were marked" }
 			// The ground some way off, much further than an arm reaches.
 			it.player!!.xRot = 8f
 		}

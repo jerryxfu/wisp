@@ -32,12 +32,12 @@ sealed class Option(val key: String, val name: String) {
 	abstract fun read(json: JsonElement)
 
 	/**
-	 * [color] is what it shows in the world, for a swatch in front of its name. [second] is a switch in a second column of the
-	 * same row. It has to be in [Feature.elsewhere] to be saved.
+	 * [color] is what it shows in the world, for a swatch in front of its name. [more] are switches in columns of their own, behind it in
+	 * the same row. They have to be in [Feature.elsewhere] to be saved.
 	 */
 	class Switch(
 		key: String, name: String, val get: () -> Boolean, val set: (Boolean) -> Unit,
-		val color: Int? = null, val second: Switch? = null,
+		val color: Int? = null, val more: List<Switch> = emptyList(),
 	) : Option(key, name) {
 		constructor(key: String, name: String, property: KMutableProperty0<Boolean>) : this(key, name, property::get, property::set)
 
@@ -154,7 +154,9 @@ class Feature(
 	val enabled = Option.Switch("enabled", name, enabled)
 
 	/** What a search looks through, besides the name and description. */
-	val optionNames: List<String> get() = options.flatMap { listOfNotNull(it.name, (it as? Option.Switch)?.second?.name, (it as? Option.Choice)?.steps?.name) }
+	val optionNames: List<String> get() = options.flatMap { option ->
+		listOfNotNull(option.name, (option as? Option.Choice)?.steps?.name) + (option as? Option.Switch)?.more.orEmpty().map { it.name }
+	}
 
 	/** Whether [MasterSwitch] lets it run here and now. */
 	val allowed: Boolean get() = if (needsPermission) MasterSwitch.allowsRestricted else MasterSwitch.allowsSafe
@@ -195,9 +197,13 @@ object Features {
 		),
 	)
 
-	/** Per category a switch for its boxes, and behind it one for its tracers. */
+	/** Per category a switch for its boxes, and behind it one for its tracers and one for its labels. */
 	private val espTargets = EntityEsp.Target.entries.map { target ->
-		target(target.key, target.label, target, EntityEsp.targets, second = target("tracer_${target.key}", "${target.label} tracers", target, EntityEsp.tracerTargets))
+		target(target.key, target.label, target, EntityEsp.targets, more = listOf(
+			target("tracer_${target.key}", "${target.label} tracers", target, EntityEsp.tracerTargets),
+			// Named after what it shows too, for the search.
+			target("label_${target.key}", "${target.label} labels, name and distance", target, EntityEsp.labelTargets),
+		))
 	}
 
 	val entityBoxes = Feature(
@@ -205,11 +211,10 @@ object Features {
 		needsPermission = true, EntityEsp::enabled,
 		listOf(
 			Option.Switch("through_walls", "Through walls", EntityEsp::throughWalls),
-			Option.Switch("labels", "Show name and distance", EntityEsp::labels),
 			Option.Slider("range", "Box range", EntityEsp::range, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
 			Option.Slider("tracer_range", "Tracer range", EntityEsp::tracerRange, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
 		) + espTargets,
-		elsewhere = espTargets.mapNotNull { it.second },
+		elsewhere = espTargets.flatMap { it.more },
 		shortName = "ESP",
 	)
 
@@ -279,10 +284,10 @@ object Features {
 
 	fun reset(options: List<Option>) = options.forEach { option -> defaults[option]?.let(option::read) }
 
-	private fun target(key: String, name: String, target: EntityEsp.Target, chosen: MutableSet<EntityEsp.Target>, second: Option.Switch? = null) = Option.Switch(
+	private fun target(key: String, name: String, target: EntityEsp.Target, chosen: MutableSet<EntityEsp.Target>, more: List<Option.Switch> = emptyList()) = Option.Switch(
 		key, name,
 		get = { target in chosen },
 		set = { if (it) chosen.add(target) else chosen.remove(target) },
-		color = target.color, second = second,
+		color = target.color, more = more,
 	)
 }

@@ -24,8 +24,20 @@ object BlockMarks : FrameListener {
 	/** The last seconds, in which it fades. */
 	private const val FADE = 3.0
 
-	/** When each was marked. The same place in another dimension is another block. */
-	private val marks = LinkedHashMap<GlobalPos, Long>()
+	/** What a marker can look like, to tell several apart. */
+	private val COLORS = listOf(
+		Colors.RED_VIVID, Colors.ORANGE_VIVID, Colors.YELLOW_VIVID, Colors.GREEN_VIVID,
+		Colors.TEAL_VIVID, Colors.BLUE_VIVID, Colors.PURPLE_VIVID, Colors.PINK_VIVID,
+	)
+
+	private class Mark(val since: Long, val color: Int)
+
+	/** The same place in another dimension is another block. */
+	private val marks = LinkedHashMap<GlobalPos, Mark>()
+
+	/** Of the latest one. The next gets another. */
+	var lastColor = 0
+		private set
 
 	var enabled = true
 	var throughWalls = true
@@ -40,7 +52,8 @@ object BlockMarks : FrameListener {
 	fun toggle(pos: BlockPos): Boolean {
 		val key = GlobalPos(Minecraft.getInstance().level?.dimension() ?: return false, pos.immutable())
 		if (marks.remove(key) != null) return false
-		marks[key] = System.nanoTime()
+		lastColor = (COLORS - lastColor).random()
+		marks[key] = Mark(System.nanoTime(), lastColor)
 		return true
 	}
 
@@ -65,15 +78,16 @@ object BlockMarks : FrameListener {
 	override fun onFrame(frame: FrameContext) {
 		val now = System.nanoTime()
 		fun left(since: Long) = seconds - (now - since) / 1e9
-		marks.values.removeIf { left(it) <= 0 }
+		marks.values.removeIf { left(it.since) <= 0 }
 		if (!enabled || !MasterSwitch.allowsSafe) return
-		for ((place, since) in marks) {
+		for ((place, mark) in marks) {
 			if (place.dimension != frame.level.dimension()) continue
 			val pos = place.pos
-			val color = Draw.faded(Colors.PURPLE_VIVID, (left(since) / FADE).coerceIn(0.0, 1.0))
+			val strength = (left(mark.since) / FADE).coerceIn(0.0, 1.0)
+			val color = Draw.faded(mark.color, strength)
 			Draw.block(pos, color, fillAlpha = 0.25f, throughWalls = throughWalls)
 			val away = Vec3.atCenterOf(pos).distanceTo(frame.camera.position())
-			if (distance && away > 6) Draw.label("${away.roundToInt()} m", Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), Draw.faded(Colors.TEXT, (left(since) / FADE).coerceIn(0.0, 1.0)), Draw.labelScale(away), throughWalls)
+			if (distance && away > 6) Draw.label("${away.roundToInt()} m", Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), Draw.faded(Colors.TEXT, strength), Draw.labelScale(away), throughWalls)
 		}
 	}
 }

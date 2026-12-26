@@ -141,7 +141,9 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		resetButton = addRenderableWidget(ResetButton("Reset settings", "Resets everything on this page to its default.") { reset(::resetPage) })
 		addRenderableWidget(ResetButton("Reset Wisp", "Resets all of Wisp to its defaults. Your safelist, your saved packets and Baritone's own settings stay.") { reset(SettingsFile::resetAll) })
 			.setPosition(left + 46, 5)
-		search = EditBox(font, right - 120, contentTop, 120, CONTROL_HEIGHT, search, Component.literal("Search")).also {
+		// In a small window there is less room beside the two buttons.
+		val searchWidth = min(120, right - (foldButton.right + 4 + resetButton.width + 4))
+		search = EditBox(font, right - searchWidth, contentTop, searchWidth, CONTROL_HEIGHT, search, Component.literal("Search")).also {
 			it.setHint(Component.literal("Search").withStyle(EditBox.SEARCH_HINT_STYLE))
 			it.setResponder { typed ->
 				words = SearchWords(typed)
@@ -191,11 +193,11 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		list.setScrollAmount(scroll)
 	}
 
-	/** The options, with what the columns are for above the first that has two, and the note below them. */
+	/** The options, with what the columns are for above the first that has several, and the note below them. */
 	private fun optionRows(feature: Feature): List<Row> {
-		val rows = feature.options.mapTo(ArrayList<Row>()) { OptionRow(it, this) }
-		val columns = feature.options.indexOfFirst { it is Option.Switch && it.second != null }
-		if (columns >= 0) rows.add(columns, ColumnsRow("Boxes", "Tracers", this))
+		val rows = feature.options.mapTo(ArrayList<Row>()) { OptionRow(it, list.rowWidth, this) }
+		val columns = feature.options.indexOfFirst { it is Option.Switch && it.more.isNotEmpty() }
+		if (columns >= 0) rows.add(columns, ColumnsRow(listOf("Boxes", "Tracers", "Labels"), this))
 		feature.note?.let { rows += NoteRow(it, list.rowWidth, inFeature = true) }
 		return rows
 	}
@@ -345,7 +347,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	/** How the game is doing, and what protects it. */
 	private fun clientPage(): List<Row> {
 		val feature = Features.crashProtection
-		val rows = (feature.elsewhere - Features.pinProtection).map { it.name to OptionRow(it, this) }.toMutableList<Pair<String, Row>>()
+		val rows = (feature.elsewhere - Features.pinProtection).map { it.name to OptionRow(it, list.rowWidth, this) }.toMutableList<Pair<String, Row>>()
 		fun fixed(name: String, value: () -> Int, why: String) = name to FixedRow(name, { CrashProtection.count(value()) }, why, list.rowWidth, words)
 		// Behind the limit for entities, which the first one follows.
 		rows.addAll(1, listOf(

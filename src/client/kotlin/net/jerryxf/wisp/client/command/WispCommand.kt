@@ -94,7 +94,7 @@ object WispCommand {
 	private fun esp(): Node {
 		val node = flag("esp", "ESP", EntityEsp::enabled, Features.entityBoxes)
 			.then(flag("tracers", "Tracers", EntityEsp::tracers).then(blocks("range", "Tracer range", EntityEsp::tracerRange)))
-			.then(flag("labels", "Name and distance", EntityEsp::labels))
+			.then(flag("labels", "Labels", EntityEsp::labels))
 			.then(flag("through_walls", "Through walls", EntityEsp::throughWalls))
 			.then(blocks("range", "Box range", EntityEsp::range))
 

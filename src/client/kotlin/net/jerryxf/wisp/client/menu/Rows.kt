@@ -196,9 +196,12 @@ internal class GroupRow(private val group: SettingGroup, context: RowContext) :
 	}
 }
 
-/** One option of an unfolded feature. */
-internal class OptionRow(private val option: Option, private val context: RowContext) : Row(12, controls(option)) {
-	override val wantedHeight = if ((option as? Option.Choice)?.steps != null) StepSlider.HEIGHT + 7 else 21
+/** One option of an unfolded feature. In a small window, switches in several columns go below its name. */
+internal class OptionRow(private val option: Option, width: Int, private val context: RowContext) : Row(12, controls(option)) {
+	private val controlsBelow = option is Option.Switch && option.more.isNotEmpty() && width < ROOM_FOR_COLUMNS
+
+	override val wantedHeight = if ((option as? Option.Choice)?.steps != null) StepSlider.HEIGHT + 7 else if (controlsBelow) 34 else 21
+	override val controlsMiddle get() = if (controlsBelow) y + height - 10 else contentYMiddle
 	override val shade get() = Shade.LIGHT
 	override val gap get() = if (option is Option.Choice) 1 else if (children().size > 1) ColumnsRow.GAP else super.gap
 
@@ -208,29 +211,36 @@ internal class OptionRow(private val option: Option, private val context: RowCon
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		var nameLeft = left
+		val nameRight = if (controlsBelow) contentRight else right
+		val top = if (controlsBelow) y + 5 else contentYMiddle - 4
 		(option as? Option.Switch)?.color?.let { color ->
-			graphics.fill(left, contentYMiddle - 5, left + SWATCH, contentYMiddle - 5 + SWATCH, color)
-			graphics.outline(left, contentYMiddle - 5, SWATCH, SWATCH, Colors.CONTROL_BORDER)
+			graphics.fill(left, top - 1, left + SWATCH, top - 1 + SWATCH, color)
+			graphics.outline(left, top - 1, SWATCH, SWATCH, Colors.CONTROL_BORDER)
 			nameLeft += SWATCH + 5
 		}
-		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, right - nameLeft), nameLeft, contentYMiddle - 4, Colors.TEXT_MUTED)
+		context.words.draw(graphics, font, font.plainSubstrByWidth(option.name, nameRight - nameLeft), nameLeft, top, Colors.TEXT_MUTED)
 	}
 
 	private companion object {
 		const val SWATCH = 9
+
+		/** Three columns and the longest name of a category. */
+		const val ROOM_FOR_COLUMNS = 270
 	}
 }
 
-/** What the two columns of switches below it are for. */
-internal class ColumnsRow(private val first: String, private val second: String, private val context: RowContext) : Row(12, emptyList()) {
+/** What the columns of switches below it are for. */
+internal class ColumnsRow(private val names: List<String>, private val context: RowContext) : Row(12, emptyList()) {
 	override val wantedHeight = 17
 	override val shade get() = Shade.LIGHT
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		// Each ends where its switch ends.
-		val end = contentRight - 4
-		context.words.draw(graphics, font, first, end - SwitchButton.WIDTH - GAP - font.width(first) + 1, y + 6, Colors.TEXT)
-		context.words.draw(graphics, font, second, end - font.width(second) + 1, y + 6, Colors.TEXT)
+		var end = contentRight - 4
+		for (name in names.asReversed()) {
+			context.words.draw(graphics, font, name, end - font.width(name) + 1, y + 6, Colors.TEXT)
+			end -= SwitchButton.WIDTH + GAP
+		}
 	}
 
 	companion object {
@@ -241,7 +251,7 @@ internal class ColumnsRow(private val first: String, private val second: String,
 
 /** A feature has few choices, so they are all next to each other. */
 private fun controls(option: Option): List<AbstractWidget> =
-	if (option is Option.Switch) listOfNotNull(SwitchButton(option), option.second?.let { SwitchButton(it) })
+	if (option is Option.Switch) (listOf(option) + option.more).map { SwitchButton(it) }
 	else if (option !is Option.Choice) listOf(control(option))
 	else {
 		val slider = option.steps?.let { StepSlider(it, isChosen = { option.get() == 0 }) { option.set(0) } }

@@ -56,7 +56,6 @@ object EntityEsp : FrameListener {
 	}
 
 	var enabled = false
-	var labels = false
 	var throughWalls = true
 	var range = 128
 	var tracerRange = 64
@@ -70,6 +69,16 @@ object EntityEsp : FrameListener {
 		get() = tracerTargets.isNotEmpty()
 		set(on) {
 			if (!on) tracerTargets.clear() else if (tracerTargets.isEmpty()) tracerTargets.addAll(targets)
+		}
+
+	/** What has its name and distance above it, with or without a box. */
+	val labelTargets: EnumSet<Target> = EnumSet.noneOf(Target::class.java)
+
+	/** For all of them at once, like [tracers]. */
+	var labels: Boolean
+		get() = labelTargets.isNotEmpty()
+		set(on) {
+			if (!on) labelTargets.clear() else if (labelTargets.isEmpty()) labelTargets.addAll(targets)
 		}
 
 	/** Entities highlighted in the most recent frame. */
@@ -113,7 +122,7 @@ object EntityEsp : FrameListener {
 			// What the player rides would be a box around the player.
 			if (entity === self || entity === self?.vehicle) continue
 			val target = classify(entity)
-			if (target !in targets && target !in tracerTargets) continue
+			if (target !in targets && target !in tracerTargets && target !in labelTargets) continue
 
 			// Entities only move once per tick (20 Hz). Interpolating between the previous and
 			// current tick position keeps the box glued to the model at any frame rate.
@@ -121,14 +130,16 @@ object EntityEsp : FrameListener {
 			val distance = pos.distanceTo(cameraPos)
 			val hasBox = target in targets && distance <= range
 			val hasTracer = target in tracerTargets && distance <= tracerRange
-			if (!hasBox && !hasTracer) continue
+			val hasLabel = target in labelTargets && distance <= range
+			if (!hasBox && !hasTracer && !hasLabel) continue
 			val box = entity.boundingBox.move(pos.subtract(entity.position())).orSmall()
 			val color = Draw.faded(target.color, strength(distance))
 
 			lastDrawn++
 			if (hasBox) Draw.opening(box, color, openness(entity, pos.distanceTo(feet)), throughWalls = throughWalls)
 			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
-			if (hasBox && labels) {
+			if (isUnseen(entity)) Draw.hiddenEye(frame, box.center, strength(distance), Draw.labelScale(distance), throughWalls)
+			if (hasLabel) {
 				val label = "${entity.name.string} ${"%.1f".format(distance)} m"
 				// The game's own name tag, which players always have, goes between the box and the label.
 				val top = box.ysize + if (entity.shouldShowName()) NAME_TAG else 0.0
@@ -187,6 +198,9 @@ object EntityEsp : FrameListener {
 		// Also what lives for the game but is decoration, such as armor stands and mannequins.
 		else -> Target.OTHER
 	}
+
+	/** Whether it is invisible, which is worth knowing of a player or a mob. Invisible armor stands and item frames are only decoration. */
+	fun isUnseen(entity: Entity): Boolean = entity.isInvisible && classify(entity) != Target.OTHER
 
 	/** Some things have no size, such as most holograms. */
 	private fun AABB.orSmall(): AABB = if (size < 0.1) AABB.ofSize(center, 0.4, 0.4, 0.4) else this

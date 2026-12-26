@@ -76,6 +76,13 @@ object Draw {
 		Gizmos.billboardText(text, top, TextGizmo.Style.forColorAndCentered(color).withScale(scale)).onTop(throughWalls)
 	}
 
+	/** A crossed-out eye with its middle at [at]. [scale] is as for a [label], and it is a bit larger than the letters. */
+	fun hiddenEye(frame: FrameContext, at: Vec3, visible: Double, scale: Float, throughWalls: Boolean = false) {
+		val pixel = 1.5 * scale / 16
+		val eye = HiddenEye(at, Vec3(frame.camera.leftVector()).scale(-pixel), Vec3(frame.camera.upVector()).scale(pixel), visible)
+		Gizmos.addGizmo(eye).onTop(throughWalls)
+	}
+
 	private fun GizmoProperties.onTop(enabled: Boolean): GizmoProperties = if (enabled) setAlwaysOnTop() else this
 
 	/** In pixels of the font. There are 16 to a block at scale 1. */

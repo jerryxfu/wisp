@@ -85,9 +85,11 @@ object SettingsFile {
 			esp.addProperty("aquatic", isOn("passive"))
 			esp.addProperty("villagers", isOn("passive"))
 		}
-		// In 1.0.0 there was one switch for all tracers.
-		if (esp.has("tracers")) for (target in EntityEsp.Target.entries) {
-			if (!esp.has("tracer_${target.key}")) esp.addProperty("tracer_${target.key}", isOn("tracers") && isOn(target.key))
+		// In 1.0.0 there was one switch for all tracers, and until 1.1.0 one for all labels. Only what had a box had those.
+		for ((all, each) in listOf("tracers" to "tracer", "labels" to "label")) {
+			if (esp.has(all)) for (target in EntityEsp.Target.entries) {
+				if (!esp.has("${each}_${target.key}")) esp.addProperty("${each}_${target.key}", isOn(all) && isOn(target.key))
+			}
 		}
 	}
 

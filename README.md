@@ -70,8 +70,11 @@ Extrasensory perception: boxes around players, mobs, items and the rest.
 | Boats and minecarts | Also those with a chest |
 | Other | Whatever fits nowhere else: armor stands, holograms, item frames, arrows, experience orbs |
 
-Every category has a switch for its boxes and one for its tracers, the lines from the crosshair. Boxes reach 128 blocks and tracers 64, until you change it.
+Every category has a switch for its boxes, one for its tracers, the lines from the crosshair, and one for its labels, the name and distance above it.
+Each works without the others. Boxes and labels reach 128 blocks and tracers 64, until you change it.
 Both fade with distance, and boxes also over the last 10 blocks towards you.
+
+A crossed-out eye in the middle marks a player or mob that is invisible. Invisible armor stands and item frames do not get one.
 
 The closer you get, the more a box opens into only its corners. For a hostile mob that means something: **once its box is only corners, it can notice you.**
 That is 16 blocks for a creeper or skeleton, 35 for a zombie and 100 for a ghast, and a fifth less while you sneak. It still has to see you.
@@ -83,7 +86,7 @@ raise `Entity Distance` in the game's video settings.
 
 ## Block markers
 
-`Shift` + middle click highlights the block you look at, up to 256 blocks away, and shows how far it is. It goes away by itself, after a minute until you change that,
+`Shift` + middle click highlights the block you look at in a random color, up to 256 blocks away, and shows how far it is. It goes away by itself, after a minute until you change that,
 or when you do the same again. Markers are gone when you leave. When you change the game's `Pick Block` key, this goes along.
 
 ## Chat lock
@@ -263,7 +266,8 @@ value it says what changed, such as `ESP: true -> false`.
 | `/wisp protection [true\|false]` | Crash protection |
 | `/wisp protection max [entities]` | Max entities drawn (100 to 5000) |
 | `/wisp esp [true\|false]` | ESP |
-| `/wisp esp tracers\|labels\|through_walls [true\|false]` | Tracers for everything that has a box, name and distance labels, draw through walls |
+| `/wisp esp tracers\|labels [true\|false]` | Tracers, or name and distance, for everything that has a box |
+| `/wisp esp through_walls [true\|false]` | Draw through walls |
 | `/wisp esp target [category] [true\|false]` | What has a box |
 | `/wisp esp range [blocks]` | How far boxes reach |
 | `/wisp esp tracers range [blocks]` | How far tracers reach |
@@ -295,7 +299,7 @@ Nothing is delayed, held or dropped during login or configuration.
 
 | Path | What |
 |---|---|
-| `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `BlockMarks`, and `WorldRender`, the per-frame hook |
+| `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `HiddenEye` (the mark for what is invisible), `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash is coming), `StallWarning` (looking up without speed), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
