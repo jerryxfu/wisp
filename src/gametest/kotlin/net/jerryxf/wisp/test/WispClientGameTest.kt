@@ -49,7 +49,7 @@ class WispClientGameTest : FabricClientGameTest {
 	override fun runTest(context: ClientGameTestContext) {
 		if (!isSelected("menu")) return
 		// The standard window is too low for everything that is clicked, with Baritone's strip in the menu.
-		context.input.resizeWindow(854, 640)
+		context.input.resizeWindow(854, 680)
 		context.onClient {
 			ServerAccess.replaceAll(emptyList())
 			MasterSwitch.mode = Mode.AUTO
@@ -62,6 +62,9 @@ class WispClientGameTest : FabricClientGameTest {
 		context.waitForScreen(WispScreen::class.java)
 		context.waitTick()
 		context.liveScreenshot("wisp-menu-title")
+		// Also there without a server, with nothing filled in.
+		context.click("Server")
+		context.liveScreenshot("wisp-menu-server-nowhere")
 		context.setScreen { TitleScreen() }
 
 		// The same cases as in Shelf's search.test.ts.
@@ -214,7 +217,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.input.resizeWindow(1600, 1000)
 		context.waitTicks(3)
 		context.liveScreenshot("wisp-menu-large")
-		context.input.resizeWindow(854, 640)
+		context.input.resizeWindow(854, 680)
 		context.waitTicks(3)
 
 		// Everything survives being written and read back.
@@ -231,7 +234,7 @@ class WispClientGameTest : FabricClientGameTest {
 		}
 		check(EntityEsp.enabled && EntityEsp.range == 96 && EntityEsp.targets.size == EntityEsp.Target.entries.size && PacketFilter.include.size == 2 && ElytraHud.pace == 0) { "settings did not load back" }
 
-		// Files from before 1.3.0, where height was a mode of its own.
+		// Files from 1.0.0, where height was a mode of its own.
 		val now = Files.readString(SettingsFile.path)
 		for ((old, expected) in listOf("height" to 0, "speed" to 1)) context.onClient {
 			ElytraHud.pace = 4
@@ -250,6 +253,29 @@ class WispClientGameTest : FabricClientGameTest {
 			SettingsFile.load()
 		}
 		check(Files.exists(SettingsFile.path.resolveSibling("wisp.json.broken")) && EntityEsp.range == 96) { "a damaged settings file was not set aside" }
+
+		// Resetting asks first. The safelist is not a setting.
+		context.onClient {
+			ServerAccess.allow("example.net")
+			ElytraHud.numbers = false
+			PacketDelay.outboundMs = 100
+			MasterSwitch.mode = Mode.SAFE_ONLY
+		}
+		context.setScreen { WispScreen(null) }
+		context.click("Reset settings")
+		check(!ElytraHud.numbers && context.count("Are you sure?") == 1) { "it should ask before it resets" }
+		context.liveScreenshot("wisp-menu-reset")
+		context.click("Are you sure?")
+		check(ElytraHud.numbers && EntityEsp.range == 128 && !EntityEsp.enabled && ElytraHud.pace == 3) { "the page was not reset" }
+		check(PacketDelay.outboundMs == 100 && MasterSwitch.mode == Mode.SAFE_ONLY) { "it reset more than its page" }
+		context.click("Reset Wisp")
+		context.click("Are you sure?")
+		check(PacketDelay.outboundMs == 0 && MasterSwitch.mode == Mode.AUTO && ServerAccess.servers == listOf("example.net")) { "resetting everything: ${PacketDelay.outboundMs}, ${MasterSwitch.mode}, ${ServerAccess.servers}" }
+		context.onClient {
+			ServerAccess.remove("example.net")
+			Files.writeString(SettingsFile.path, now)
+			SettingsFile.load()
+		}
 
 		context.onClient { PacketFilter.clear() }
 		context.setScreen { PauseScreen(true) }
@@ -290,7 +316,7 @@ class WispClientGameTest : FabricClientGameTest {
 				context.waitForScreen(WispScreen::class.java)
 				context.waitTick()
 				context.liveScreenshot("wisp-menu-unlisted")
-				context.click("Allow on this server")
+				context.click("Add to safelist")
 				check(context.fromClient { ServerAccess.servers } == listOf(address)) { "the button did not list the server" }
 				serverPage(context)
 				context.setScreen { null }

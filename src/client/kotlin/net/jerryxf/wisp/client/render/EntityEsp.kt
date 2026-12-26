@@ -92,8 +92,8 @@ object EntityEsp : FrameListener {
 	 * are about four times as many mobs, and all their lines come together at the crosshair.
 	 */
 	fun tracerStrength(distance: Double): Double {
-		if (distance <= NEAR) return 1.0
-		val left = 1 - ((distance - NEAR) / (tracerRange - NEAR)).coerceIn(0.0, 1.0)
+		if (distance <= TRACER_NEAR) return 1.0
+		val left = 1 - ((distance - TRACER_NEAR) / (tracerRange - TRACER_NEAR)).coerceIn(0.0, 1.0)
 		return TRACER_LEAST + (1 - TRACER_LEAST) * left * left
 	}
 
@@ -129,7 +129,7 @@ object EntityEsp : FrameListener {
 			if (hasBox) Draw.opening(box, color, openness(entity, pos.distanceTo(feet)), throughWalls = throughWalls)
 			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
 			if (hasBox && labels) {
-				val label = "${entity.name.string} ${"%.1f".format(distance)}m"
+				val label = "${entity.name.string} ${"%.1f".format(distance)} m"
 				// The game's own name tag, which players always have, goes between the box and the label.
 				val top = box.ysize + if (entity.shouldShowName()) NAME_TAG else 0.0
 				Draw.label(label, pos.add(0.0, top, 0.0), Draw.faded(Colors.GRAY_LIGHT, strength(distance)), Draw.labelScale(distance), throughWalls)
@@ -193,7 +193,8 @@ object EntityEsp : FrameListener {
 
 	private const val LEAST = 0.2
 	private const val NEAR = 10.0
-	private const val NEAR_LEAST = 0.25
+	private const val NEAR_LEAST = 0.5
+	private const val TRACER_NEAR = 20.0
 	private const val TRACER_LEAST = 0.2
 
 	/** How far the game's name tag reaches above the entity. */

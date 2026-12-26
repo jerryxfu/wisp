@@ -37,8 +37,8 @@ object ChatLock {
 		if (kept.size > MAX_KEPT) kept.remove(kept.keys.first())
 		val link = Component.literal("[Send it]").withStyle { style ->
 			style.withColor(Colors.MAIN and 0xFFFFFF).withUnderlined(true)
-				.withClickEvent(ClickEvent.RunCommand("/wisp chat send $number"))
-				.withHoverEvent(HoverEvent.ShowText(Component.literal("Send this message to everyone")))
+				.withClickEvent(ClickEvent.RunCommand("/wisp chatlock send $number"))
+				.withHoverEvent(HoverEvent.ShowText(Component.literal("Sends this message to everyone.")))
 		}
 		// The link comes first, where it stays in the same place however long the message is.
 		Minecraft.getInstance().player?.sendSystemMessage(

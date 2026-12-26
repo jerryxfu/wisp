@@ -96,13 +96,13 @@ class PacketsGameTest : FabricClientGameTest {
 			"after releasing: ${PacketDelay.onHold} on hold, ${world.onServer { chestItems(it) }} items left"
 		}
 
-		// Thrown away, the server never hears of them.
+		// Dropped, the server never hears of them.
 		fill(world)
 		context.openChest()
 		for (slot in 0..2) context.swapSlot(slot)
-		context.clickPanel("Throw away")
+		context.clickPanel("Drop 3")
 		context.waitTicks(5)
-		check(PacketDelay.onHold == 0 && world.onServer { chestItems(it) } == 3) { "throwing away did not work" }
+		check(PacketDelay.onHold == 0 && world.onServer { chestItems(it) } == 3) { "dropping what is held did not work" }
 
 		// Back to normal lets go of what was held.
 		context.swapSlot(27)

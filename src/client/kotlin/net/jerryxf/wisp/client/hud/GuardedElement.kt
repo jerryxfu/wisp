@@ -2,10 +2,9 @@ package net.jerryxf.wisp.client.hud
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
 import net.jerryxf.wisp.Wisp
+import net.jerryxf.wisp.client.chat.tellPlayer
 import net.minecraft.client.DeltaTracker
-import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.network.chat.Component
 
 /**
  * Draws a feature over the game. An error in there would close the game, which costs far more than
@@ -22,7 +21,7 @@ class GuardedElement(private val name: String, private val draw: (GuiGraphicsExt
 			failed = true
 			failures += name
 			Wisp.logger.error("{} could not be drawn and is off until the next start", name, e)
-			Minecraft.getInstance().player?.sendSystemMessage(Component.literal("Wisp: $name had an error and is off until the next start. The log says why."))
+			tellPlayer("Error in: $name. Disabled until you restart the game. Reason in the logs.")
 		}
 	}
 

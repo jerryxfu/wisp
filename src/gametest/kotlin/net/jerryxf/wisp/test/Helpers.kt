@@ -47,9 +47,9 @@ internal fun <T> ClientGameTestContext.fromClient(function: (Minecraft) -> T): T
  * outside the scope in which vanilla collects per-frame gizmos, so nothing drawn with gizmos
  * (Wisp's shapes, vanilla's F3 debug renderers) shows up in it.
  */
-internal fun ClientGameTestContext.liveScreenshot(name: String): Path {
+internal fun ClientGameTestContext.liveScreenshot(name: String, keepCursor: Boolean = false): Path {
 	// Out of the way, to show how the menu looks at rest. In the world this would turn the camera.
-	if (fromClient { it.gui.screen() != null }) input.setCursorPos(2.0, 2.0)
+	if (!keepCursor && fromClient { it.gui.screen() != null }) input.setCursorPos(2.0, 2.0)
 	// Notifications would cover the menu.
 	onClient { it.gui.toastManager().clear() }
 	waitTick()

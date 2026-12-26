@@ -8,10 +8,12 @@ import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.hud.HudLayout
+import net.jerryxf.wisp.client.hud.HudPart
 import net.jerryxf.wisp.client.menu.PacketPanel
 import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.OwnPackets
+import net.jerryxf.wisp.client.net.PacketKind
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.render.EntityEsp
 import java.nio.file.Files
@@ -29,7 +31,19 @@ object SettingsFile {
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 	private var saved: JsonObject? = null
 
+	/** All of Wisp back to how it is for a new player, except what they collected: the safelist and saved packets. Baritone's own settings are not Wisp's. */
+	fun resetAll() {
+		MasterSwitch.mode = MasterSwitch.Mode.AUTO
+		Baritone.enabled = true
+		for (feature in Features.all) Features.reset(feature.options + feature.elsewhere + feature.enabled)
+		PacketKinds.all.forEach(PacketKind::reset)
+		HudLayout.parts.forEach(HudPart::reset)
+		for (panel in listOf(PacketPanel, SavedPanel, ProtectionPanel)) panel.unfolded = true
+	}
+
 	fun load() {
+		// Made now, while everything is still at its default, because it remembers those.
+		Features.all
 		if (!Files.exists(path)) return
 		val json = try {
 			JsonParser.parseString(Files.readString(path)).asJsonObject
@@ -65,19 +79,19 @@ object SettingsFile {
 	/** What older files have in one, so that everything stays on or off as it was. */
 	private fun splitCategories(esp: JsonObject) {
 		fun isOn(key: String) = esp.get(key)?.asBoolean == true
-		// Before 1.2.8 these mobs were hostile or "other".
+		// In 1.0.0 these mobs were hostile or "other".
 		if (esp.has("passive") && !esp.has("neutral")) {
 			esp.addProperty("neutral", isOn("passive") || isOn("hostile"))
 			esp.addProperty("aquatic", isOn("passive"))
 			esp.addProperty("villagers", isOn("passive"))
 		}
-		// Before 1.2.11 there was one switch for all tracers.
+		// In 1.0.0 there was one switch for all tracers.
 		if (esp.has("tracers")) for (target in EntityEsp.Target.entries) {
 			if (!esp.has("tracer_${target.key}")) esp.addProperty("tracer_${target.key}", isOn("tracers") && isOn(target.key))
 		}
 	}
 
-	/** Before 1.3.0 height was a mode of its own, and speed lost no height. */
+	/** In 1.0.0 height was a mode of its own, and speed lost no height. */
 	private fun joinModes(elytra: JsonObject) {
 		if (elytra.has("pace")) return
 		when (elytra.get("mode")?.asString) {

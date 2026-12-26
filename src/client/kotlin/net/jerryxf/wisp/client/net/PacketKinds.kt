@@ -81,6 +81,14 @@ class PacketKind internal constructor(
 		PacketDelay.onChosen(this)
 	}
 
+	/** Back to the start. What was on hold for it goes. */
+	fun reset() {
+		choose(Treatment.NORMAL)
+		delayMs = FIRST_DELAY_MS
+		log = false
+		pinned = pinnedAtFirst
+	}
+
 	/** Whatever was on hold is gone by then. */
 	internal fun leaveWorld() {
 		latest = null

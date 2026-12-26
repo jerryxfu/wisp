@@ -148,6 +148,8 @@ class Feature(
 	val elsewhere: List<Option> = emptyList(),
 	/** For where several features are named in one line. */
 	val shortName: String = name,
+	/** What is good to know, below the options in the menu. */
+	val note: String? = null,
 ) {
 	val enabled = Option.Switch("enabled", name, enabled)
 
@@ -181,6 +183,7 @@ object Features {
 			Option.Switch("path_marker", "Flight path marker", PathMarker::enabled),
 		),
 		elsewhere = listOf(elytraPace),
+		note = "If you are on Lunar Client, make sure HUD Caching is disabled for a smoother interface.",
 	)
 
 	val serverHealth = Feature(
@@ -256,7 +259,7 @@ object Features {
 		needsPermission = false, CrashProtection::enabled,
 		elsewhere = listOf(
 			maxEntities,
-			Option.Switch("alerts", "Alert on too many or low memory", CrashProtection::alerts),
+			Option.Switch("alerts", "Alert on low memory or too many entities", CrashProtection::alerts),
 			pinProtection,
 		),
 	)
@@ -270,6 +273,11 @@ object Features {
 	)
 
 	val all = groups.flatMap { it.second }
+
+	/** What every option is for a new player. This runs before the settings file is read. */
+	private val defaults = all.flatMap { it.options + it.elsewhere + it.enabled }.associateWith { it.write() }
+
+	fun reset(options: List<Option>) = options.forEach { option -> defaults[option]?.let(option::read) }
 
 	private fun target(key: String, name: String, target: EntityEsp.Target, chosen: MutableSet<EntityEsp.Target>, second: Option.Switch? = null) = Option.Switch(
 		key, name,

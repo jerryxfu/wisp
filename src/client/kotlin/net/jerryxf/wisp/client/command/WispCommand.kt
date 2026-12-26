@@ -11,6 +11,11 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource
 import net.jerryxf.wisp.client.chat.ChatLock
+import net.jerryxf.wisp.client.chat.amount
+import net.jerryxf.wisp.client.chat.fromWisp
+import net.jerryxf.wisp.client.flight.ElytraGuide
+import net.jerryxf.wisp.client.flight.ElytraHud
+import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
@@ -21,17 +26,19 @@ import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.net.Treatment
+import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
-import net.jerryxf.wisp.client.render.WorldRender
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
+import net.jerryxf.wisp.client.settings.ServerAccess.Place
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.SharedSuggestionProvider
 import net.minecraft.network.chat.Component
 import kotlin.reflect.KMutableProperty0
+import kotlin.reflect.KMutableProperty1
 
 private typealias Ctx = CommandContext<FabricClientCommandSource>
 private typealias Node = LiteralArgumentBuilder<FabricClientCommandSource>
@@ -39,10 +46,17 @@ private typealias Node = LiteralArgumentBuilder<FabricClientCommandSource>
 /**
  * `/wisp ...`, a client-side command: it is parsed and run locally and never sent to the server.
  *
+ * With a value a command changes a setting and says `ESP: false -> true`. Without one it shows it, `ESP: true`, as Baritone's
+ * `#set` does.
+ *
  * It changes the same settings as the menu, and [MasterSwitch] decides what runs no matter what is
  * typed here.
  */
 object WispCommand {
+	private const val SLIDER = "Slider from height to speed"
+	private const val ONLY = "Only record these"
+	private const val NEVER = "Never record these"
+
 	fun register() {
 		ClientCommandRegistrationCallback.EVENT.register { dispatcher, _ ->
 			dispatcher.register(
@@ -59,136 +73,146 @@ object WispCommand {
 					.then(mode())
 					.then(esp())
 					.then(mark())
-					.then(chat())
+					.then(chatLock())
+					.then(elytra())
+					.then(server())
+					.then(protection())
 					.then(packets())
 			)
 		}
 	}
 
-	private fun mode(): Node = literal("mode").also { node ->
-		for (mode in MasterSwitch.Mode.entries) {
-			node.then(literal(mode.key).executes {
-				MasterSwitch.mode = mode
-				say(it, "${mode.label}: ${mode.description}")
-			})
-		}
+	private fun mode(): Node = literal("mode").executes { choose(it, MasterSwitch.mode) }.also { node ->
+		for (mode in MasterSwitch.Mode.entries) node.then(literal(mode.key).executes { choose(it, mode) })
 	}
+
+	private fun choose(ctx: Ctx, mode: MasterSwitch.Mode): Int =
+		change(ctx, "Master switch", { MasterSwitch.mode }, { "${it.label}. ${it.description}" }, { it.label }) { MasterSwitch.mode = mode }
 
 	// ---- rendering -------------------------------------------------------------------------
 
 	private fun esp(): Node {
-		val node = literal("esp")
-			.executes { set(it, "esp", EntityEsp::enabled, !EntityEsp.enabled, Features.entityBoxes) }
-			.then(flag("tracers", EntityEsp::tracers))
-			.then(flag("labels", EntityEsp::labels))
-			.then(flag("walls", EntityEsp::throughWalls))
-			.then(blocks("range", EntityEsp::range))
-			.then(blocks("tracer_range", EntityEsp::tracerRange))
+		val node = flag("esp", "ESP", EntityEsp::enabled, Features.entityBoxes)
+			.then(flag("tracers", "Tracers", EntityEsp::tracers).then(blocks("range", "Tracer range", EntityEsp::tracerRange)))
+			.then(flag("labels", "Name and distance", EntityEsp::labels))
+			.then(flag("through_walls", "Through walls", EntityEsp::throughWalls))
+			.then(blocks("range", "Box range", EntityEsp::range))
 
-		// /wisp esp target players|hostile|... toggles one category.
-		val target = literal("target")
+		// /wisp esp target players|hostile|... is about one category.
+		val target = literal("target").executes { say(it, "ESP shows: ${EntityEsp.targets.joinToString { t -> t.label }.ifEmpty { "nothing" }}") }
 		for (kind in EntityEsp.Target.entries) {
 			target.then(
-				literal(kind.key).executes {
-					if (!EntityEsp.targets.remove(kind)) EntityEsp.targets.add(kind)
-					say(it, "esp targets = ${EntityEsp.targets.joinToString { t -> t.name.lowercase() }}")
-				}
+				literal(kind.key).executes { change(it, kind.label, { kind in EntityEsp.targets }) }.then(trueOrFalse { ctx, value ->
+					change(ctx, kind.label, { kind in EntityEsp.targets }) { if (value) EntityEsp.targets.add(kind) else EntityEsp.targets.remove(kind) }
+				})
 			)
 		}
 		return node.then(target)
 	}
 
-	private fun blocks(name: String, range: KMutableProperty0<Int>): Node = literal(name).then(
-		argument("blocks", IntegerArgumentType.integer(1, EntityEsp.MAX_RANGE)).executes {
-			range.set(IntegerArgumentType.getInteger(it, "blocks"))
-			say(it, "esp $name = ${range.get()}")
-		}
-	)
+	private fun blocks(name: String, label: String, range: KMutableProperty0<Int>): Node =
+		number(name, "blocks", 1..EntityEsp.MAX_RANGE, label, range, { amount(it, "block") })
 
 	private fun mark(): Node = literal("mark")
 		.executes { ctx ->
-			val pos = BlockMarks.aimed() ?: return@executes fail(ctx, "look at a block first")
+			val pos = BlockMarks.aimed() ?: return@executes fail(ctx, "Look at a block first.")
 			val added = BlockMarks.toggle(pos)
 			if (added) BlockMarks.enabled = true
-			say(ctx, "${if (added) "marked" else "unmarked"} ${pos.toShortString()} (${BlockMarks.count} total)")
+			say(ctx, "${if (added) "Marked" else "Unmarked"} ${pos.toShortString()} (${BlockMarks.count} in total)")
 			if (added) warnIfOffHere(ctx, Features.blockMarks) else 1
 		}
-		.then(literal("clear").executes { say(it, "cleared ${BlockMarks.clear()} marks") })
-		.then(flag("walls", BlockMarks::throughWalls))
+		.then(literal("clear").executes { say(it, "Removed ${amount(BlockMarks.clear(), "marker")}") })
+		.then(flag("through_walls", "Block markers through walls", BlockMarks::throughWalls))
 
-	/** `off` stops messages from being sent, as the chat lock in the menu. `send` is what the link of a stopped message runs. */
-	private fun chat(): Node = literal("chat")
-		.executes { say(it, if (ChatLock.enabled) "chat is off, messages are not sent" else "chat is on") }
-		.then(literal("off").executes {
-			ChatLock.enabled = true
-			say(it, "chat is off: messages are not sent until you click on them")
-			// With the master switch on All off they are sent after all.
-			warnIfOffHere(it, Features.chatLock)
-		})
-		.then(literal("on").executes {
-			ChatLock.enabled = false
-			say(it, "chat is on")
-		})
+	/** `send` is what the link of a stopped message runs. */
+	private fun chatLock(): Node = literal("chatlock")
+		.executes { lockChat(it, ChatLock.enabled) }
+		.then(trueOrFalse(::lockChat))
 		.then(literal("send").then(argument("number", IntegerArgumentType.integer(1)).executes {
-			if (ChatLock.send(IntegerArgumentType.getInteger(it, "number"))) 1 else fail(it, "that message was already sent, or is gone")
+			if (ChatLock.send(IntegerArgumentType.getInteger(it, "number"))) 1 else fail(it, "That message was already sent, or is no longer there.")
 		}))
+
+	private fun lockChat(ctx: Ctx, locked: Boolean): Int {
+		change(ctx, "Chat lock", { ChatLock.enabled }, { if (it) "true. Messages are not sent until you click on them." else "false" }) { ChatLock.enabled = locked }
+		// With the master switch on All off they are sent after all.
+		return warnIfOffHere(ctx, Features.chatLock)
+	}
+
+	// ---- flying, the server and the game ---------------------------------------------------
+
+	private fun elytra(): Node = flag("elytra", Features.elytraGuide.name, ElytraHud::enabled, Features.elytraGuide)
+		.then(literal("speed").executes { fly(it, ElytraHud.Mode.SPEED) })
+		.then(literal("glide").executes { fly(it, ElytraHud.Mode.GLIDE) })
+		// Not `off`, which sounds like switching off the whole feature.
+		.then(literal("numbers").executes { fly(it, ElytraHud.Mode.OFF) })
+		.then(literal("slider")
+			.executes { change(it, SLIDER, { ElytraHud.pace + 1 }) }
+			.then(argument("step", IntegerArgumentType.integer(1, ElytraGuide.PACES)).executes {
+				change(it, SLIDER, { ElytraHud.pace + 1 }) { ElytraHud.pace = IntegerArgumentType.getInteger(it, "step") - 1 }
+				// As in the menu, where moving the slider also chooses its mode.
+				if (ElytraHud.mode == ElytraHud.Mode.SPEED && ElytraHud.enabled) 1 else fly(it, ElytraHud.Mode.SPEED)
+			}))
+
+	private fun fly(ctx: Ctx, mode: ElytraHud.Mode): Int {
+		change(ctx, "Flight mode", { ElytraHud.mode }, { it.label }, { it.label }) { ElytraHud.mode = mode }
+		if (!ElytraHud.enabled) change(ctx, Features.elytraGuide.name, { ElytraHud.enabled }) { ElytraHud.enabled = true }
+		return warnIfOffHere(ctx, Features.elytraGuide)
+	}
+
+	private fun protection(): Node = flag("protection", Features.crashProtection.name, CrashProtection::enabled, Features.crashProtection)
+		.then(number("max", "entities", CrashProtection.ENTITY_RANGE, Features.maxEntities.name, CrashProtection::maxEntities))
+
+	private fun server(): Node = flag("server", Features.serverHealth.name, ServerHealth::enabled, Features.serverHealth)
 
 	// ---- network ---------------------------------------------------------------------------
 
 	private fun packets(): Node = literal("packets")
-		.executes { status(it) }
-		.then(flag("record", PacketLog::enabled))
-		.then(flag("control", PacketTap::control, Features.packetControl))
-		.then(pattern("include", PacketFilter.include))
-		.then(pattern("exclude", PacketFilter.exclude))
+		.executes { packetStatus(it) }
+		.then(flag("record", "Packet recorder", PacketLog::enabled))
+		.then(flag("control", "Packet control", PacketTap::control, Features.packetControl))
+		.then(pattern("include", ONLY, "all", PacketFilter.include))
+		.then(pattern("exclude", NEVER, "none", PacketFilter.exclude))
 		.then(literal("normal").then(kind { ctx, kind -> choose(ctx, kind, Treatment.NORMAL) }))
 		.then(literal("hold").then(kind { ctx, kind -> choose(ctx, kind, Treatment.HOLD) }))
-		.then(literal("drop").then(kind { ctx, kind -> choose(ctx, kind, Treatment.DROP) }))
-		.then(literal("log").then(kind { ctx, kind ->
-			kind.log = !kind.log
-			say(ctx, "${kind.commandName}: ${if (kind.log) "shown in chat" else "not shown in chat"}")
-		}))
-		.then(literal("pin").then(kind { ctx, kind ->
-			kind.pinned = !kind.pinned
-			say(ctx, "${kind.commandName}: ${if (kind.pinned) "on the panel in the inventory" else "not on the panel"}")
-		}))
+		.then(literal("drop").then(kind { ctx, kind -> choose(ctx, kind, Treatment.DROP) }).then(literal("held").executes { say(it, "Dropped ${amount(PacketDelay.discard(), "packet")}") }))
+		.then(literal("log").then(kindSwitch("logged", PacketKind::log)))
+		.then(literal("pin").then(kindSwitch("pinned", PacketKind::pinned)))
 		.then(literal("send").then(argument("name", StringArgumentType.greedyString())
 			.suggests { _, builder -> SharedSuggestionProvider.suggest(OwnPackets.saved.map { it.name }, builder) }
 			.executes { ctx ->
 				val name = StringArgumentType.getString(ctx, "name")
-				val packet = OwnPackets.find(name) ?: return@executes fail(ctx, "no saved packet is called $name")
+				val packet = OwnPackets.find(name) ?: return@executes fail(ctx, "No saved packet is called $name.")
 				val problem = packet.send()
-				if (problem == null) say(ctx, "sent ${packet.name}, ${packet.times} times") else fail(ctx, "${packet.name}: $problem")
+				if (problem == null) say(ctx, if (packet.times == 1) "Sent ${packet.name}" else "Sent ${packet.name} ${packet.times} times") else fail(ctx, "${packet.name}: $problem")
 			}))
-		.then(literal("release").executes { say(it, "released ${PacketDelay.release()} packets") })
-		.then(literal("discard").executes { say(it, "threw away ${PacketDelay.discard()} packets") })
+		.then(literal("release").executes { say(it, "Released ${amount(PacketDelay.release(), "packet")}") })
 		.then(literal("reset").executes {
 			for (kind in PacketKinds.all) {
 				kind.choose(Treatment.NORMAL)
 				kind.log = false
 			}
-			say(it, "every packet is back to normal, and none is shown in chat")
+			say(it, "Every packet is back to Normal, and none are logged.")
 		})
 		.then(
 			literal("filters")
-				.executes { status(it) }
+				.executes { packetStatus(it) }
 				.then(literal("clear").executes {
 					PacketFilter.clear()
-					say(it, "filters cleared")
+					say(it, "Filters cleared.")
 				})
 		)
 		.then(
-			literal("tail")
-				.executes { tail(it, 10) }
+			literal("recent")
+				.executes { recent(it, 10) }
 				.then(argument("count", IntegerArgumentType.integer(1, 50)).executes {
-					tail(it, IntegerArgumentType.getInteger(it, "count"))
+					recent(it, IntegerArgumentType.getInteger(it, "count"))
 				})
 		)
 		.then(
 			literal("show").then(
-				argument("seq", LongArgumentType.longArg(1)).executes { ctx ->
-					val entry = PacketLog.find(LongArgumentType.getLong(ctx, "seq"))
-						?: return@executes fail(ctx, "that packet is no longer in the buffer")
+				argument("number", LongArgumentType.longArg(1)).executes { ctx ->
+					val entry = PacketLog.find(LongArgumentType.getLong(ctx, "number"))
+						?: return@executes fail(ctx, "That packet is no longer recorded.")
 					say(ctx, entry.summary())
 					say(ctx, "${entry.packet.javaClass.simpleName} ${PacketDescriber.describe(entry.packet, 1500)}")
 				}
@@ -204,43 +228,49 @@ object WispCommand {
 				}
 				.then(literal("reset").executes {
 					PacketLog.reset()
-					say(it, "packet log and counters reset")
+					say(it, "Recorded packets and counts cleared.")
 				})
 		)
 		.then(
 			literal("delay")
-				.executes { status(it) }
-				.then(delay("out") { PacketDelay.outboundMs = it })
-				.then(delay("in") { PacketDelay.inboundMs = it })
-				.then(delay("both") {
-					PacketDelay.outboundMs = it
-					PacketDelay.inboundMs = it
-				})
+				.executes { packetStatus(it) }
+				.then(delay("sent", PacketDelay::outboundMs))
+				.then(delay("received", PacketDelay::inboundMs))
+				.then(delay("both", PacketDelay::outboundMs, PacketDelay::inboundMs))
 				.then(kindArgument().then(argument("ms", IntegerArgumentType.integer(0, PacketDelay.MAX_MS)).executes { ctx ->
 					val kind = findKind(ctx) ?: return@executes 0
-					kind.delayMs = IntegerArgumentType.getInteger(ctx, "ms")
-					choose(ctx, kind, Treatment.DELAY)
+					choose(ctx, kind, Treatment.DELAY, IntegerArgumentType.getInteger(ctx, "ms"))
 				}))
 		)
 
-	private fun delay(name: String, apply: (Int) -> Unit): Node = literal(name).then(
-		argument("ms", IntegerArgumentType.integer(0, PacketDelay.MAX_MS)).executes {
-			val ms = IntegerArgumentType.getInteger(it, "ms")
-			apply(ms)
-			if (ms > 0) PacketTap.control = true
-			say(it, "delay: out ${PacketDelay.outboundMs} ms, in ${PacketDelay.inboundMs} ms")
-			warnIfOffHere(it, Features.packetControl)
+	private fun delay(name: String, vararg times: KMutableProperty0<Int>): Node {
+		fun set(ctx: Ctx, ms: Int?): Int {
+			for (time in times) change(ctx, if (time == PacketDelay::outboundMs) "Delay sent" else "Delay received", time::get, { "$it ms" }) { if (ms != null) time.set(ms) }
+			if (ms == null || ms == 0) return 1
+			PacketTap.control = true
+			return warnIfOffHere(ctx, Features.packetControl)
 		}
-	)
+		return literal(name).executes { set(it, null) }
+			.then(argument("ms", IntegerArgumentType.integer(0, PacketDelay.MAX_MS)).executes { set(it, IntegerArgumentType.getInteger(it, "ms")) })
+	}
 
-	private fun choose(ctx: Ctx, kind: PacketKind, treatment: Treatment): Int {
-		kind.choose(treatment)
-		say(ctx, "${kind.commandName}: ${treatment.label.lowercase()}${if (treatment == Treatment.DELAY) " ${kind.delayMs} ms" else ""}")
+	private fun choose(ctx: Ctx, kind: PacketKind, treatment: Treatment, delayMs: Int = kind.delayMs): Int {
+		change(ctx, kind.commandName, { if (kind.treatment == Treatment.DELAY) "Delay ${kind.delayMs} ms" else kind.treatment.label }) {
+			kind.delayMs = delayMs
+			kind.choose(treatment)
+		}
 		return if (treatment == Treatment.NORMAL) 1 else warnIfOffHere(ctx, Features.packetControl)
 	}
 
 	/** A packet by name, such as `container_click`, or `sent.container_close` when both directions have it. */
 	private fun kind(run: (Ctx, PacketKind) -> Int) = kindArgument().executes { ctx -> findKind(ctx)?.let { run(ctx, it) } ?: 0 }
+
+	/** `<packet>` says what is chosen for it, `<packet> true|false` chooses it. */
+	private fun kindSwitch(what: String, property: KMutableProperty1<PacketKind, Boolean>) =
+		kind { ctx, kind -> change(ctx, "${kind.commandName} $what", { property.get(kind) }) }.then(trueOrFalse { ctx, value ->
+			val kind = findKind(ctx) ?: return@trueOrFalse 0
+			change(ctx, "${kind.commandName} $what", { property.get(kind) }) { property.set(kind, value) }
+		})
 
 	private fun kindArgument() = argument("packet", StringArgumentType.word()).suggests { _, builder ->
 		// Any part of the name will do, because nobody knows how they start.
@@ -250,88 +280,121 @@ object WispCommand {
 
 	private fun findKind(ctx: Ctx): PacketKind? {
 		val text = StringArgumentType.getString(ctx, "packet").lowercase()
-		return PacketKinds.find(text).also { if (it == null) fail(ctx, "no packet is called $text, or both sent.$text and received.$text are") }
+		return PacketKinds.find(text).also { if (it == null) fail(ctx, "No packet is called $text. If it goes both ways, type sent.$text or received.$text.") }
 	}
 
 	/**
 	 * `<name> <text>` adds or removes a substring pattern; suggestions are the packet ids recorded so
 	 * far. Adding one switches on recording.
 	 */
-	private fun pattern(name: String, list: MutableList<String>): Node = literal(name).then(
+	private fun pattern(name: String, label: String, empty: String, list: MutableList<String>): Node = literal(name).then(
 		argument("text", StringArgumentType.greedyString())
 			.suggests { _, builder -> SharedSuggestionProvider.suggest(PacketLog.knownIds(), builder) }
 			.executes {
 				val text = StringArgumentType.getString(it, "text").trim().lowercase()
-				val added = if (list.remove(text)) false else list.add(text)
-				if (added) PacketLog.enabled = true
-				say(it, "$name ${if (added) "+" else "-"} \"$text\" → ${list.ifEmpty { "none" }}")
+				change(it, label, { list.joinToString().ifEmpty { empty } }) {
+					val added = if (list.remove(text)) false else list.add(text)
+					if (added) PacketLog.enabled = true
+				}
 			}
 	)
 
-	private fun tail(ctx: Ctx, count: Int): Int {
+	private fun recent(ctx: Ctx, count: Int): Int {
 		val entries = PacketLog.tail(count)
 		if (entries.isEmpty()) {
-			return fail(ctx, if (PacketLog.enabled) "nothing recorded yet" else "the packet recorder is off, turn it on with /wisp packets record")
+			return fail(ctx, if (PacketLog.enabled) "Nothing recorded yet." else "The packet recorder is off. Turn it on with /wisp packets record true.")
 		}
 		val newest = entries.last().nanos
 		for (entry in entries) {
 			val agoMs = (newest - entry.nanos) / 1_000_000
-			say(ctx, "${entry.summary()}  -${agoMs}ms")
+			say(ctx, "${entry.summary()}  -${agoMs} ms")
 		}
 		return entries.size
 	}
 
 	// ---- shared ----------------------------------------------------------------------------
 
+	/** Where the player is and what runs there. */
 	private fun status(ctx: Ctx): Int {
-		say(ctx, "server: ${ServerAccess.address ?: ServerAccess.place.name.lowercase()}, master switch on ${MasterSwitch.mode.label}, features many servers forbid ${if (MasterSwitch.allowsRestricted) "allowed" else "off"}")
-		say(ctx, "esp ${onOff(EntityEsp.enabled)}: targets ${EntityEsp.targets.joinToString { it.name.lowercase() }}, " +
-			"tracers ${onOff(EntityEsp.tracers)}, labels ${onOff(EntityEsp.labels)}, walls ${onOff(EntityEsp.throughWalls)}, range ${EntityEsp.range}")
-		say(ctx, "marks ${onOff(BlockMarks.enabled)}: ${BlockMarks.count}, frames hooked: ${WorldRender.frames}, entities drawn last frame: ${EntityEsp.lastDrawn}")
-		say(ctx, "packet recorder ${onOff(PacketLog.enabled)}: include ${PacketFilter.include.ifEmpty { "all" }}, exclude ${PacketFilter.exclude.ifEmpty { "none" }}, " +
-			"in chat ${names { it.log }}")
-		say(ctx, "packet control ${onOff(PacketTap.control)}: drop ${names { it.treatment == Treatment.DROP }}, hold ${names { it.treatment == Treatment.HOLD }}, " +
-			"delay ${names { it.treatment == Treatment.DELAY }}")
-		say(ctx, "everything sent ${PacketDelay.outboundMs} ms later (${PacketDelay.heldOutbound} waiting), received ${PacketDelay.inboundMs} ms (${PacketDelay.heldInbound} waiting), ${PacketDelay.onHold} on hold")
+		val place = when (ServerAccess.place) {
+			Place.NOWHERE -> "Not in a world"
+			Place.SINGLEPLAYER -> "Singleplayer"
+			else -> ServerAccess.address ?: "Server without an address"
+		}
+		say(ctx, "$place. Master switch: ${MasterSwitch.mode.label}")
+		val (on, off) = Features.all.partition { it.enabled.get() }
+		val (running, stopped) = on.partition { it.allowed }
+		fun names(features: List<Feature>) = features.joinToString { it.shortName }.ifEmpty { "none" }
+		say(ctx, "On: ${names(running)}")
+		say(ctx, "Off: ${names(off)}")
+		if (stopped.isNotEmpty()) say(ctx, "${if (MasterSwitch.mode == MasterSwitch.Mode.AUTO) "Off here" else "Off in ${MasterSwitch.mode.label}"}: ${names(stopped)}")
+		if (PacketDelay.onHold > 0) say(ctx, "${amount(PacketDelay.onHold, "packet")} held")
 		return 1
 	}
 
+	/** What was chosen for packets. */
+	private fun packetStatus(ctx: Ctx): Int {
+		say(ctx, "Packet control: ${PacketTap.control}, ${amount(PacketDelay.onHold, "packet")} held")
+		say(ctx, "Delay sent: ${PacketDelay.outboundMs} ms, Delay received: ${PacketDelay.inboundMs} ms")
+		for (treatment in Treatment.entries - Treatment.NORMAL) list(ctx, treatment.label) { it.treatment == treatment }
+		list(ctx, "Pinned") { it.pinned }
+		list(ctx, "Logged") { it.log }
+		say(ctx, "Packet recorder: ${PacketLog.enabled}. $ONLY: ${PacketFilter.include.joinToString().ifEmpty { "all" }}. $NEVER: ${PacketFilter.exclude.joinToString().ifEmpty { "none" }}")
+		return 1
+	}
+
+	/** Not when there are none. */
+	private fun list(ctx: Ctx, label: String, which: (PacketKind) -> Boolean) {
+		val names = PacketKinds.all.filter(which).joinToString { it.commandName }
+		if (names.isNotEmpty()) say(ctx, "$label: $names")
+	}
+
 	/**
-	 * `<name>` flips the setting, `<name> true|false` sets it. Turning on a part of a [feature] turns
-	 * on the feature too.
+	 * [label] is what it is called in chat. `<name>` shows the setting, `<name> true|false` changes it. For the switch of a [feature] it
+	 * also says when that may not run here.
 	 */
-	private fun flag(name: String, property: KMutableProperty0<Boolean>, feature: Feature? = null): Node = literal(name)
-		.executes { set(it, name, property, !property.get(), feature) }
-		.then(argument("value", BoolArgumentType.bool()).executes {
-			set(it, name, property, BoolArgumentType.getBool(it, "value"), feature)
+	private fun flag(name: String, label: String, property: KMutableProperty0<Boolean>, feature: Feature? = null): Node = literal(name)
+		.executes { setFlag(it, label, property, property.get(), feature) }
+		.then(trueOrFalse { ctx, value -> setFlag(ctx, label, property, value, feature) })
+
+	private fun setFlag(ctx: Ctx, label: String, property: KMutableProperty0<Boolean>, value: Boolean, feature: Feature?): Int {
+		change(ctx, label, property::get) { if (property.get() != value) property.set(value) }
+		return if (value && feature != null) warnIfOffHere(ctx, feature) else 1
+	}
+
+	private fun trueOrFalse(run: (Ctx, Boolean) -> Int) =
+		argument("value", BoolArgumentType.bool()).executes { run(it, BoolArgumentType.getBool(it, "value")) }
+
+	/** `<name>` shows a number, `<name> <number>` changes it. */
+	private fun number(name: String, unit: String, range: IntRange, label: String, property: KMutableProperty0<Int>, text: (Int) -> String = Int::toString): Node = literal(name)
+		.executes { change(it, label, property::get, text) }
+		.then(argument(unit, IntegerArgumentType.integer(range.first, range.last)).executes {
+			change(it, label, property::get, text) { property.set(IntegerArgumentType.getInteger(it, unit)) }
 		})
 
-	private fun set(ctx: Ctx, name: String, property: KMutableProperty0<Boolean>, value: Boolean, feature: Feature?): Int {
-		property.set(value)
-		if (value) feature?.enabled?.set(true)
-		say(ctx, "$name ${onOff(value)}")
-		return if (value && feature != null) warnIfOffHere(ctx, feature) else 1
+	/** Does [set] and says what came of it: `Box range: 64 -> 32 blocks`, or only the value when it stayed the same. [short] is for the old one. */
+	private fun <T> change(ctx: Ctx, label: String, value: () -> T, text: (T) -> String = { it.toString() }, short: (T) -> String = { it.toString() }, set: () -> Unit = {}): Int {
+		val old = value()
+		set()
+		val new = value()
+		return say(ctx, "$label: ${if (old == new) "" else "${short(old)} -> "}${text(new)}")
 	}
 
 	private fun warnIfOffHere(ctx: Ctx, feature: Feature): Int {
 		if (feature.enabled.get() && !feature.allowed) {
 			val why = if (MasterSwitch.mode == MasterSwitch.Mode.AUTO) "this server is not on your safelist" else "the master switch is on ${MasterSwitch.mode.label}"
-			say(ctx, "${feature.name} stays off: $why (/wisp menu)")
+			say(ctx, "${feature.shortName} stays off: $why")
 		}
 		return 1
 	}
 
-	private fun names(which: (PacketKind) -> Boolean): String = PacketKinds.all.filter(which).joinToString { it.commandName }.ifEmpty { "none" }
-
-	private fun onOff(value: Boolean) = if (value) "on" else "off"
-
 	private fun say(ctx: Ctx, text: String): Int {
-		ctx.source.sendFeedback(Component.literal("[wisp] ").withStyle(ChatFormatting.LIGHT_PURPLE).append(Component.literal(text).withStyle(ChatFormatting.WHITE)))
+		ctx.source.sendFeedback(fromWisp(Component.literal(text).withStyle(ChatFormatting.WHITE)))
 		return 1
 	}
 
 	private fun fail(ctx: Ctx, text: String): Int {
-		ctx.source.sendError(Component.literal("[wisp] $text"))
+		ctx.source.sendError(fromWisp(Component.literal(text)))
 		return 0
 	}
 }

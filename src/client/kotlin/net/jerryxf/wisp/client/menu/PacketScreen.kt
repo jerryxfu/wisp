@@ -38,9 +38,9 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 
 	private val source: String = when {
 		saved != null -> "Saved as ${saved!!.name}"
-		latest != null -> "What was in the latest one"
-		form != null -> "Not seen yet, so these are plain values"
-		kind.sent && minecraftIsInWorld -> "Wisp has to see one of these first"
+		latest != null -> "Values from the latest packet"
+		form != null -> "Not seen yet. These are default values."
+		kind.sent && minecraftIsInWorld -> "Wisp has to see this packet once first"
 		minecraftIsInWorld -> "Not seen yet"
 		else -> "Join a world first"
 	}
@@ -60,6 +60,12 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 	private var bottom = 0
 
 	private val minecraftIsInWorld: Boolean get() = Minecraft.getInstance().connection != null
+	private val whyOff: String?
+		get() = when {
+			!canSend || MasterSwitch.allowsRestricted -> null
+			MasterSwitch.mode == MasterSwitch.Mode.AUTO -> "Sending is off here: this server is not on your safelist"
+			else -> "Sending is off: the master switch is on ${MasterSwitch.mode.label}"
+		}
 	private val canSend get() = kind.sent && form != null
 
 	override fun init() {
@@ -72,7 +78,7 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 
 		list = RowList(minecraft, listWidth, 0, listLeft, 0)
 		rows = form?.values.orEmpty().map(::row)
-			.ifEmpty { listOf(NoteRow(if (form == null) source else "There is nothing in it. That it arrives is all it says.", list.rowWidth)) }
+			.ifEmpty { listOf(NoteRow(if (form == null) source else "This packet is empty.", list.rowWidth)) }
 		// As high as it has to be, and scrolling when that does not fit.
 		val foot = if (canSend) FOOT else 18
 		val listHeight = min(rows.sumOf { it.wantedHeight } + 6, height - 16 - HEAD - foot)
@@ -85,8 +91,8 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 		val close = FlatButton("Close", 44) { onClose() }
 		val log = SegmentButton({ "Log" }, 30, CONTROL_HEIGHT, { kind.log }) { kind.log = !kind.log }
 		val pin = SegmentButton({ "Pin" }, 30, CONTROL_HEIGHT, { kind.pinned }) { kind.pinned = !kind.pinned }
-		log.setTooltip(Tooltip.create(Component.literal("Shows it in chat, every time")))
-		pin.setTooltip(Tooltip.create(Component.literal("Shows it on the panel in your inventory")))
+		log.setTooltip(Tooltip.create(Component.literal("Shows every one in chat.")))
+		pin.setTooltip(Tooltip.create(Component.literal("Shows it on the panel next to your inventory.")))
 		val head = listOf(pin, log, close)
 		PacketControls.place(head, right - 6 - PacketControls.width(head, 4), top + 6, 4)
 		head.forEach(::addRenderableWidget)
@@ -133,8 +139,8 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 		rows.forEach(Row::apply)
 		timesBox?.apply()
 		val wrong = rows.filterIsInstance<ValueRow>().firstOrNull { it.isWrong }
-		if (wrong != null) message = "${wrong.value.name}: that value does not fit" to Colors.RED
-		else if (timesBox?.isWrong == true) message = "Times goes from 1 to ${OwnPackets.TIMES.last}" to Colors.RED
+		if (wrong != null) message = "${wrong.value.name}: this value is not valid" to Colors.RED
+		else if (timesBox?.isWrong == true) message = "Times has to be between 1 and ${OwnPackets.TIMES.last}" to Colors.RED
 		else return true
 		return false
 	}
@@ -148,7 +154,7 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 	private fun save() {
 		if (!applyTyped()) return
 		val problem = OwnPackets.attempt { saved = OwnPackets.save(typedName, kind, form!!, times, instead = saved) }
-		message = if (problem != null) problem to Colors.ORANGE else "Saved. It is under Saved, and on the panel in your inventory" to Colors.GREEN
+		message = if (problem != null) problem to Colors.ORANGE else "Saved. Find it under Saved or next to your inventory." to Colors.GREEN
 		if (problem == null) {
 			// It can have got its name just now, and it can be deleted from here on.
 			typedName = saved!!.name
@@ -173,8 +179,7 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 		graphics.text(font, font.fit(kind.words, room - 116), left + 6, top + 18, Colors.TEXT)
 		graphics.text(font, font.fit(source, room), left + 6, top + 31, Colors.TEXT_MUTED)
 		timesBox?.let { graphics.text(font, "Times", it.x - font.width("Times") - 4, it.y + 5, Colors.TEXT_MUTED) }
-		val off = if (canSend && !MasterSwitch.allowsRestricted) "Sending is off here: this server is not on your safelist" to Colors.ORANGE else null
-		(message ?: off)?.let { (text, color) -> graphics.text(font, font.fit(text, room), left + 6, bottom - 14, color) }
+		(message ?: whyOff?.let { it to Colors.ORANGE })?.let { (text, color) -> graphics.text(font, font.fit(text, room), left + 6, bottom - 14, color) }
 	}
 
 	override fun onClose() = minecraft.gui.setScreen(parent)
@@ -216,7 +221,7 @@ internal class ValueRow private constructor(val value: PacketValue, private val 
 
 		fun auto(value: PacketValue): List<AbstractWidget> = if (!value.canBeAuto) emptyList() else listOf(
 			SegmentButton({ "Open menu" }, SegmentButton.widthFor("Open menu", 5), CONTROL_HEIGHT, chosen = { value.auto }) { value.auto = !value.auto }
-				.also { it.setTooltip(Tooltip.create(Component.literal("Takes it from the menu that is open when you send it"))) },
+				.also { it.setTooltip(Tooltip.create(Component.literal("Uses the value from the menu that is open when you send it."))) },
 		)
 	}
 }

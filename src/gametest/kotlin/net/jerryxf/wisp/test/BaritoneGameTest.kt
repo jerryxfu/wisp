@@ -17,6 +17,10 @@ import java.nio.file.Files
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
+/** Two widgets are called "Baritone": the switch in the strip, and the button that opens the page. */
+private const val SWITCH = 0
+private const val PAGE = 1
+
 /**
  * The page with Baritone's settings and the switch for it, with the real Baritone. It compares with Baritone's own file and
  * `#set` command, and does not use its classes: with `-Pbaritone=none` they are not there, and then
@@ -39,7 +43,7 @@ class BaritoneGameTest : FabricClientGameTest {
 				page(context)
 				switch(context, world.server)
 			} else {
-				check(context.count("Baritone") == 0 && context.count("Baritone may run") == 0 && context.count("Server") == 1) { "Baritone is in the menu without being there" }
+				check(context.count("Baritone") == 0 && context.count("Server") == 1) { "Baritone is in the menu without being there" }
 			}
 			context.setScreen { null }
 			// Leaving cancels everything, which Baritone does not allow every task to survive.
@@ -73,7 +77,7 @@ private fun page(context: ClientGameTestContext) {
 	check(groups.sumOf { it.changed } == 0) { "a fresh Baritone has changed settings" }
 
 	// --- the most used ones are unfolded, a change is saved and marked ----------------------------
-	context.click("Baritone")
+	context.click("Baritone", PAGE)
 	check(context.count("Collapse") == 1 && context.count("Expand") == groups.size - 1) { "only the most used should be unfolded" }
 	context.click("Break blocks")
 	context.waitTicks(2)
@@ -98,7 +102,7 @@ private fun page(context: ClientGameTestContext) {
 
 	// --- a slider and a typed number --------------------------------------------------------------
 	context.search("max fall")
-	check(context.count("Highest fall") == 0 && context.count("3 blocks") == 1 && context.count("maxFallHeightBucket") == 1) { "wrong search result" }
+	check(context.count("Max fall height") == 0 && context.count("3 blocks") == 1 && context.count("maxFallHeightBucket") == 1) { "wrong search result" }
 	context.liveScreenshot("wisp-baritone-search")
 	context.command("#set maxFallHeightNoWater 7")
 	check(context.count("7 blocks") == 1) { "the slider does not follow a command" }
@@ -139,7 +143,7 @@ private fun page(context: ClientGameTestContext) {
 	context.setScreen { null }
 	context.command("#set reset colorGoalBox")
 	context.setScreen { WispScreen(null) }
-	context.click("Baritone")
+	context.click("Baritone", PAGE)
 	check(context.fromClient { Baritone.groups.sumOf { it.changed } } == 0) { "something is still changed: ${saved(context)}" }
 	context.search("durationms")
 	context.liveScreenshot("wisp-baritone-long-name")
@@ -179,7 +183,7 @@ private fun switch(context: ClientGameTestContext, server: TestServerContext) {
 
 	// Not the master switch either.
 	context.click("All off")
-	context.click("Baritone may run")
+	context.click("Baritone", SWITCH)
 	context.setScreen { null }
 	check(context.walked() < 0.1) { "it went on with an old task when switched on" }
 	context.command("#goto ~200 ~ ~")
@@ -207,7 +211,7 @@ private fun switch(context: ClientGameTestContext, server: TestServerContext) {
 /** Presses the switch in the menu. */
 private fun ClientGameTestContext.flip() {
 	setScreen { WispScreen(null) }
-	click("Baritone may run")
+	click("Baritone", SWITCH)
 	setScreen { null }
 }
 

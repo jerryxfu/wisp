@@ -3,7 +3,7 @@
 	"id": "wisp",
 	"version": "${version}",
 	"name": "Wisp",
-	"description": "Personal client mod: world-space drawing, packet tools, and a list of servers where they may run.",
+	"description": "Personal client mod: elytra flight directors, ESP, server info, packet control and crash protection.",
 	"authors": [
 		"jerryxf"
 	],

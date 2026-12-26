@@ -42,7 +42,7 @@ internal class PacketRow private constructor(
 		PacketControls(kind, space = 5, CONTROL_HEIGHT, sliderWidth = 110, boxWidth = 46, changed),
 	)
 
-	private val words = lines(kind.words.ifEmpty { "Not described yet" }, width)
+	private val words = lines(kind.words.ifEmpty { "No description yet" }, width)
 	private val warning = kind.warning?.let { lines("Without it: ${it.replaceFirstChar(Char::lowercase)}", width) }.orEmpty()
 	private val controlsWidth = PacketControls.width(controls.buttons) + LINK_GAP + actions.width
 	private val room = width - INDENT - 14 - controlsWidth
@@ -77,8 +77,8 @@ internal class PacketRow private constructor(
 		val nameTop = if (nameAbove) top - 10 else top + 5
 		context.words.draw(graphics, font, kind.name, left, nameTop, Colors.TEXT_MUTED)
 		// What was chosen behind the link, and otherwise how often it was seen.
-		val state = listOfNotNull("pinned".takeIf { kind.pinned }, "in chat".takeIf { kind.log })
-		val count = state.joinToString(", ").ifEmpty { PacketLog.count(kind).let { if (it == 1L) "once" else "$it times" } }
+		val state = listOfNotNull("pinned".takeIf { kind.pinned }, "logged".takeIf { kind.log })
+		val count = state.joinToString(", ").ifEmpty { PacketLog.count(kind).let { if (it == 1L) "seen once" else "seen $it times" } }
 		val countLeft = left + font.width(kind.name) + 6
 		if (countLeft + font.width(count) <= (if (nameAbove) right else right - controlsWidth - GAP)) graphics.text(font, count, countLeft, nameTop, if (state.isEmpty()) Colors.GRAY else Colors.MAIN)
 
@@ -100,8 +100,8 @@ internal class PacketRow private constructor(
 
 /** What the player has on the packets page: what is pinned, and what they saved. */
 internal enum class Kept(val label: String, val empty: String) {
-	PINNED("Pinned", "Nothing pinned. You can pin a packet under Actions."),
-	SAVED("Saved packets", "Nothing saved. Open Actions at a packet you send, change it, and save it."),
+	PINNED("Pinned", "None. Pin a packet under Actions."),
+	SAVED("Saved packets", "None. Open Actions on a packet you send, change it, and save it."),
 }
 
 internal class KeptRow(private val kept: Kept, context: RowContext, private val count: () -> Int) : HeadRow(kept, context) {

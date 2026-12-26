@@ -1,6 +1,5 @@
 package net.jerryxf.wisp.client.flight
 
-import net.jerryxf.wisp.client.flight.ElytraGuide.Boost
 import net.jerryxf.wisp.client.hud.SHADOW
 import net.jerryxf.wisp.client.hud.faded
 import net.jerryxf.wisp.client.menu.Colors
@@ -9,8 +8,8 @@ import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.resources.Identifier
 
 /**
- * The game's own firework rocket beside the instruction: on a bright background when it is time for one, just there when one would do no
- * harm, and faint and crossed out when it would.
+ * The game's own firework rocket beside the instruction: just there when one could give height, and faint and crossed out when it
+ * would do harm.
  */
 internal object BoostIcon {
 	const val WIDTH = 8
@@ -28,17 +27,16 @@ internal object BoostIcon {
 	private val PICTURE = Identifier.withDefaultNamespace("textures/item/firework_rocket.png")
 
 	/** [right] and [top] are the corner of the inside of the sign. */
-	fun draw(graphics: GuiGraphicsExtractor, right: Int, top: Int, boost: Boost, visible: Double) {
+	fun draw(graphics: GuiGraphicsExtractor, right: Int, top: Int, canBoost: Boolean, visible: Double) {
 		val left = right - 3 - WIDTH
-		if (boost == Boost.USE) graphics.fill(left - 3, top, right, top + HEIGHT, faded(Colors.YELLOW_VIVID, visible))
-		val strength = if (boost == Boost.DONT) 0.45 else 1.0
+		val strength = if (canBoost) 1.0 else 0.45
 		graphics.blit(
 			RenderPipelines.GUI_TEXTURED, PICTURE, left, top, PICTURE_LEFT, PICTURE_TOP, WIDTH, HEIGHT, PICTURE_SIZE, PICTURE_SIZE,
 			faded(0xFFFFFFFF.toInt(), strength * visible),
 		)
-		if (boost != Boost.DONT) return
+		if (canBoost) return
 		// From the bottom left to the top right, with a dark edge to stand out from the rocket.
 		for (step in 0..WIDTH) (top + HEIGHT - 2 - step).let { graphics.fill(left - 1 + step, it, left + step, it + 2, faded(SHADOW, visible)) }
-		for (step in 0..WIDTH) (top + HEIGHT - 3 - step).let { graphics.fill(left - 1 + step, it, left + step, it + 2, faded(Colors.RED, visible)) }
+		for (step in 0..WIDTH) (top + HEIGHT - 3 - step).let { graphics.fill(left - 1 + step, it, left + step, it + 2, faded(Colors.RED_VIVID, visible)) }
 	}
 }

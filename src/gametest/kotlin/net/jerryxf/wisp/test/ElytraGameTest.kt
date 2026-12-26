@@ -6,7 +6,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.flight.ElytraGuide.Alert
-import net.jerryxf.wisp.client.flight.ElytraGuide.Boost
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.ElytraHud.Mode
@@ -77,7 +76,7 @@ class ElytraGameTest : FabricClientGameTest {
 			val ground = context.fromClient { it.player!!.y }
 			context.takeOff(server, height = 150)
 			context.flyUntil("diving") { instruction() == Instruction.DESCEND && it > 22 }
-			check(ElytraHud.boost == Boost.DONT) { "a firework in a dive should be crossed out: ${ElytraHud.boost}" }
+			check(!ElytraHud.canBoost) { "a firework in a dive should be crossed out" }
 			context.liveScreenshot("wisp-elytra-descend")
 			context.flyUntil("nearing the turn") { (ElytraHud.nextTurn ?: 0f) > 0.72f }
 			context.liveScreenshot("wisp-elytra-yellow")
@@ -86,7 +85,7 @@ class ElytraGameTest : FabricClientGameTest {
 			context.flyUntil("climbing") { instruction() == Instruction.CLIMB && it in 20.0..34.0 }
 			context.liveScreenshot("wisp-elytra-climb")
 			context.flyUntil("close to the top") { (ElytraHud.nextTurn ?: 0f) > 0.87f }
-			check(ElytraHud.boost == Boost.CAN) { "a slow climb is where a firework does no harm: ${ElytraHud.boost}" }
+			check(ElytraHud.canBoost) { "a slow climb is where a firework does no harm" }
 			context.liveScreenshot("wisp-elytra-turn-down")
 			val tops = ArrayList<Double>()
 			repeat(2) { tops += context.flyToTop() }
@@ -164,7 +163,7 @@ class ElytraGameTest : FabricClientGameTest {
 			context.flyUntil("holding") { instruction() == Instruction.HOLD }
 			check(ElytraHud.alert == Alert.TOO_SLOW && ElytraHud.modeName == "(Height)") { "expected too slow, got ${ElytraHud.alert}" }
 			context.flyUntil("on the screen") { ElytraHud.clarity == 1.0 }
-			check(ElytraHud.boost == Boost.USE) { "this is when to use a firework: ${ElytraHud.boost}" }
+			check(ElytraHud.canBoost) { "this is when to use a firework" }
 			context.liveScreenshot("wisp-elytra-too-slow")
 			context.input.holdKey(InputConstants.KEY_LSHIFT)
 			context.waitTicks(6)
@@ -207,14 +206,31 @@ class ElytraGameTest : FabricClientGameTest {
 			context.flyUntil("on the screen") { ElytraHud.clarity == 1.0 }
 			check(ElytraHud.alert == Alert.TOO_LOW) { "expected too low, got ${ElytraHud.alert}" }
 			context.liveScreenshot("wisp-elytra-too-low")
-			check(ElytraHud.clarity == 1.0) { "it should only fade close to the ground: ${ElytraHud.clarity}" }
-			context.waitFor({ it.player!!.y - ground < 8 }, 200)
-			context.waitTicks(1)
-			check(ElytraHud.clarity in 0.4..0.8) { "it should be halfway here: ${ElytraHud.clarity}" }
+			context.waitFor({ it.player!!.y - ground < 7 }, 200)
+			// As fast as someone who only passes by.
+			repeat(12) {
+				context.onClient { client -> client.player!!.let { it.deltaMovement = it.lookAngle.multiply(1.0, 0.0, 1.0).normalize().scale(1.8) } }
+				context.waitTick()
+			}
+			context.onClient { check(ElytraHud.clarity == 1.0) { "flying past fast it should stay clear: ${ElytraHud.clarity}" } }
+			// As slow as someone who is about to land.
+			repeat(12) {
+				context.onClient { client -> client.player!!.let { it.deltaMovement = it.lookAngle.multiply(1.0, 0.0, 1.0).normalize().scale(0.3) } }
+				context.waitTick()
+			}
+			context.onClient { check(it.player!!.isFallFlying && ElytraHud.clarity < 0.6) { "slow and low it should fade: ${ElytraHud.clarity}" } }
 			context.liveScreenshot("wisp-elytra-landing")
-			context.waitFor({ it.player!!.y - ground < 2 }, 100)
-			check(context.fromClient { it.player!!.isFallFlying } && ElytraHud.clarity in 0.25..0.35) { "a quarter should be left of it: ${ElytraHud.clarity}" }
-			context.liveScreenshot("wisp-elytra-landed")
+			repeat(26) {
+				context.onClient { client -> client.player!!.let { it.deltaMovement = it.lookAngle.multiply(1.0, 0.0, 1.0).normalize().scale(0.3).add(0.0, -0.1, 0.0) } }
+				context.waitTick()
+			}
+			context.onClient { check(it.player!!.isFallFlying && it.player!!.y - ground < 4 && ElytraHud.clarity < 0.05) { "it should be gone at ${it.player!!.y - ground}: ${ElytraHud.clarity}" } }
+			// Fast again, it comes back right away.
+			repeat(15) {
+				context.onClient { client -> client.player!!.let { it.deltaMovement = it.lookAngle.multiply(1.0, 0.0, 1.0).normalize().scale(1.8) } }
+				context.waitTick()
+			}
+			context.onClient { check(it.player!!.isFallFlying && ElytraHud.clarity == 1.0) { "it should be back: ${ElytraHud.clarity}" } }
 
 			// --- a hop with the elytra open by accident shows nothing ------------------------------
 			context.land(server, ground)

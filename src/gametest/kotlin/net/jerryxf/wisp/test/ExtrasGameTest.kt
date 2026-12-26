@@ -69,8 +69,8 @@ class ExtrasGameTest : FabricClientGameTest {
 				val boxes = (0..1280).map { EntityEsp.strength(it / 10.0) }
 				val lines = (0..640).map { EntityEsp.tracerStrength(it / 10.0) }
 				check((boxes.zipWithNext() + lines.zipWithNext()).all { (a, b) -> kotlin.math.abs(a - b) < 0.05 }) { "it jumps" }
-				check(boxes[0] == 0.25 && boxes[100] == 1.0 && boxes[640] == 1.0 && boxes[960] in 0.59..0.61 && boxes[1280] in 0.199..0.201) { "boxes: ${listOf(0, 100, 640, 960, 1280).map(boxes::get)}" }
-				check(lines[0] == 1.0 && lines[100] == 1.0 && lines[240] in 0.62..0.65 && lines[480] in 0.25..0.29 && lines[640] in 0.199..0.201) { "tracers: ${listOf(0, 100, 240, 480, 640).map(lines::get)}" }
+				check(boxes[0] == 0.5 && boxes[100] == 1.0 && boxes[640] == 1.0 && boxes[960] in 0.59..0.61 && boxes[1280] in 0.199..0.201) { "boxes: ${listOf(0, 100, 640, 960, 1280).map(boxes::get)}" }
+				check(lines[0] == 1.0 && lines[200] == 1.0 && lines[240] in 0.85..0.87 && lines[480] in 0.29..0.32 && lines[640] in 0.199..0.201) { "tracers: ${listOf(0, 200, 240, 480, 640).map(lines::get)}" }
 			}
 
 			// --- one of every category, close together ------------------------------------------------
@@ -132,7 +132,7 @@ class ExtrasGameTest : FabricClientGameTest {
 			context.waitTicks(5)
 			context.liveScreenshot("wisp-esp-tracers")
 			context.onClient {
-				// As a file from before 1.2.11 has it.
+				// As a file from 1.0.0 has it.
 				val path = SettingsFile.path
 				Files.writeString(path, """{"features":{"entity_boxes":{"tracers":true,"players":true,"hostile":true,"passive":false,"items":true}}}""")
 				SettingsFile.load()
@@ -155,7 +155,7 @@ class ExtrasGameTest : FabricClientGameTest {
 	private fun chat(context: ClientGameTestContext) {
 		context.say("before")
 		check(received.toList() == listOf("before")) { "chat should just work: $received" }
-		context.onClient { it.player!!.connection.sendCommand("wisp chat off") }
+		context.onClient { it.player!!.connection.sendCommand("wisp chatlock true") }
 		context.waitTicks(2)
 		if (FabricLoader.getInstance().isModLoaded("baritone")) context.say("#help")
 		context.say("only after a click")
@@ -177,7 +177,7 @@ class ExtrasGameTest : FabricClientGameTest {
 		context.waitTicks(10)
 		check(received.size == 2) { "a second click sent something: $received" }
 		context.setScreen { null }
-		context.onClient { it.player!!.connection.sendCommand("wisp chat on") }
+		context.onClient { it.player!!.connection.sendCommand("wisp chatlock false") }
 		context.waitTicks(2)
 		context.say("after")
 		check(received.last() == "after") { "it is still locked: $received" }

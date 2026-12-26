@@ -26,11 +26,11 @@ object Alerts {
 	/** Keeps the name it was saved under when it was only for the server. */
 	val part = HudPart(
 		"server_sign", "Alerts", isOn = { sources.any { it.isOn() } },
-		size = { Minecraft.getInstance().font.width("TOO MANY ENTITIES 10,000") + 11 to HEIGHT },
+		size = { Minecraft.getInstance().font.width("EXCESSIVE ENTITIES 10,000") + 11 to HEIGHT },
 		// Under the first boss bar.
 		home = { screenWidth, _, width, _ -> screenWidth / 2 - width / 2 to TOP },
 		sample = { graphics, part ->
-			sign(graphics, Minecraft.getInstance().font, "SERVER HANGS 3 s", part.left() + part.width() / 2, part.top(), Colors.RED_DARK, Colors.RED)
+			sign(graphics, Minecraft.getInstance().font, "SERVER HANGING 3.4 s", part.left() + part.width() / 2, part.top(), Colors.RED_DARK, Colors.RED)
 		},
 	)
 

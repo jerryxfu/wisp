@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.player.Player
+import java.lang.management.ManagementFactory
+import java.lang.management.MemoryType
 import java.util.Locale
 
 /** What `ParticleEngineMixin` adds to the game's particle engine. */
@@ -51,8 +53,8 @@ object CrashProtection {
 			if (!running || !alerts || minecraft.level == null) return@add emptyList()
 			val memory = if (memoryWarning.isShown) listOf(Alert("LOW MEMORY ${memoryText()}", Colors.RED_DARK, Colors.RED)) else emptyList()
 			memory + listOfNotNull(
-				"TOO MANY ENTITIES ${count(totalEntities)}".takeIf { entityWarning.isShown },
-				"TOO MANY PARTICLES".takeIf { particleWarning.isShown },
+				"EXCESSIVE ENTITIES ${count(totalEntities)}".takeIf { entityWarning.isShown },
+				"EXCESSIVE PARTICLES".takeIf { particleWarning.isShown },
 			).map { Alert(it, Colors.ORANGE_DARK, Colors.ORANGE) }
 		}
 	}
@@ -91,8 +93,10 @@ object CrashProtection {
 	/** How long the memory has been almost full. */
 	private var fullTicks = 0
 
-	/** Which part of the memory the game may use is in use. Tests replace it. */
-	var memoryUsed: () -> Double = { usedMemory.toDouble() / Runtime.getRuntime().maxMemory() }
+	private val pools = ManagementFactory.getMemoryPoolMXBeans().filter { it.type == MemoryType.HEAP }
+
+	/** Which part of the memory was still in use after Java last cleaned it. Tests replace it. */
+	var memoryUsed: () -> Double = { pools.sumOf { it.collectionUsage?.used ?: 0L }.toDouble() / Runtime.getRuntime().maxMemory() }
 
 	private val usedMemory: Long get() = Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
 
@@ -101,8 +105,8 @@ object CrashProtection {
 	private const val GIGABYTE = 1073741824.0
 
 	/**
-	 * Memory always fills up until Java cleans it, so being full for a moment is normal. Only when it stays
-	 * that full, cleaning does not help anymore.
+	 * Memory always fills up until Java cleans it, and some ways of cleaning, such as ZGC, wait until it is almost full. So
+	 * being full says nothing. Only when it is still this full after cleaning, there is really too little.
 	 */
 	private const val FULL_MEMORY = 0.9
 	private const val FULL_TICKS = 60

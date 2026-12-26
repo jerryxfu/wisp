@@ -5,8 +5,7 @@ import baritone.api.IBaritone
 import baritone.api.process.IBaritoneProcess
 import baritone.api.process.PathingCommand
 import baritone.api.process.PathingCommandType
-import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.Component
+import net.jerryxf.wisp.client.chat.tellPlayer
 
 /**
  * Keeps one Baritone still while [Baritone.enabled] is off. For Baritone it is one more task, one that
@@ -29,7 +28,7 @@ internal class BaritoneStop private constructor(private val baritone: IBaritone)
 			// A path stays until it is safe to stop.
 			if (hasTask || baritone.pathingBehavior.hasPath()) baritone.pathingBehavior.cancelEverything()
 			if (hasTask && wasOff) {
-				Minecraft.getInstance().player?.sendSystemMessage(Component.literal("Baritone is switched off in Wisp's menu."))
+				tellPlayer("Baritone is off. Switch it on in the Wisp menu.")
 			}
 		}
 		wasOff = isActive

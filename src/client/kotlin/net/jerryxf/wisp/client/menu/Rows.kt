@@ -296,7 +296,7 @@ internal class SettingRow private constructor(
 
 	init {
 		reset.visible = setting.isChanged()
-		reset.setTooltip(Tooltip.create(Component.literal("Back to ${setting.default.ifEmpty { "none" }}")))
+		reset.setTooltip(Tooltip.create(Component.literal("Resets to ${setting.default.ifEmpty { "none" }}.")))
 	}
 
 	override fun apply() {
@@ -351,9 +351,15 @@ internal class CardRow(private val name: () -> String, private val values: () ->
 
 private fun known(value: String?): Pair<String, Int> = if (value == null) "-" to Colors.GRAY_LIGHT else value to Colors.TEXT
 
-/** The server the player is on, and what it tells about itself. */
+/** The server the player is on, and what it tells about itself. Outside a world every value is a dash. */
 internal fun serverCard() = CardRow(
-	{ if (ServerAccess.place == ServerAccess.Place.SINGLEPLAYER) "Singleplayer" else ServerAccess.address ?: "Server without an address" },
+	{
+		when (ServerAccess.place) {
+			ServerAccess.Place.NOWHERE -> "Not in a world"
+			ServerAccess.Place.SINGLEPLAYER -> "Singleplayer"
+			else -> ServerAccess.address ?: "Server without an address"
+		}
+	},
 	{
 		listOf(
 			"TPS" to ServerHealth.speedText,
@@ -362,9 +368,10 @@ internal fun serverCard() = CardRow(
 			"Software" to known(ServerInfo.software),
 			"Version" to known(ServerInfo.version),
 			"Online mode" to known(ServerInfo.onlineMode?.let { if (it) "On" else "Off" }),
-			"View distance" to known(ServerInfo.viewDistance?.let { "$it chunks" }),
-			"Simulation" to known(ServerInfo.simulationDistance?.let { "$it chunks" }),
 			"Secure chat" to known(ServerInfo.secureChat?.let { if (it) "Required" else "Not required" }),
+			"View distance" to known(ServerInfo.viewDistance?.let { "$it chunks" }),
+			// In the last column, because in a small window it is as wide as the others.
+			"Simulation distance" to known(ServerInfo.simulationDistance?.let { "$it chunks" }),
 		)
 	},
 )
@@ -388,7 +395,7 @@ internal fun clientValues(): List<Pair<String, Pair<String, Int>>> {
 
 /** A feature on its own page: its switch, a button to [pin] it to the inventory, and not something that unfolds. */
 internal class SwitchRow(private val feature: Feature, pin: Option.Switch, private val words: SearchWords) :
-	Row(0, listOf(SegmentButton({ "Pin" }, 30, CONTROL_HEIGHT, pin.get) { pin.set(!pin.get()) }, SwitchButton(feature.enabled, feature::allowed))) {
+	Row(0, listOf(pinButton(pin), SwitchButton(feature.enabled, feature::allowed))) {
 
 	override val wantedHeight = 30
 
@@ -397,6 +404,9 @@ internal class SwitchRow(private val feature: Feature, pin: Option.Switch, priva
 		graphics.text(font, font.fit(feature.description, right - left), left, y + 17, Colors.TEXT_MUTED)
 	}
 }
+
+private fun pinButton(pin: Option.Switch) = SegmentButton({ "Pin" }, 30, CONTROL_HEIGHT, pin.get) { pin.set(!pin.get()) }
+	.also { it.setTooltip(Tooltip.create(Component.literal("Shows a panel next to your inventory."))) }
 
 /** What the player cannot change, next to options they can: a name, its value, and why it is there. */
 internal class FixedRow(private val name: String, private val value: () -> String, why: String, width: Int, private val words: SearchWords) : Row(12, emptyList()) {
@@ -517,11 +527,12 @@ internal class AddServerRow private constructor(private val box: AddressBox, add
 	}
 }
 
-/** Plain text, for an empty list. */
-internal class NoteRow(text: String, width: Int) : Row(0, emptyList()) {
-	private val lines = font.split(Component.literal(text), width - 16)
+/** Plain text, for an empty list or below the options [inFeature]. */
+internal class NoteRow(text: String, width: Int, private val inFeature: Boolean = false) : Row(if (inFeature) 12 else 0, emptyList()) {
+	private val lines = font.split(Component.literal(text), width - if (inFeature) 28 else 16)
 
 	override val wantedHeight = 12 + lines.size * 10
+	override val shade get() = if (inFeature) Shade.LIGHT else Shade.PLAIN
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
 		lines.forEachIndexed { index, line -> graphics.text(font, line, left, contentY + 4 + index * 10, Colors.TEXT_MUTED) }

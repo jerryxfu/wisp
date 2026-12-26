@@ -4,7 +4,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements
 import net.jerryxf.wisp.Wisp
-import net.jerryxf.wisp.client.flight.ElytraGuide.Boost
 import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.hud.Alerts
 import net.jerryxf.wisp.client.hud.GuardedElement
@@ -119,12 +118,15 @@ object ElytraHud {
 	private var glidingTicks = 0
 
 	/**
-	 * How clear the instruction is, with everything around it, from 0 to 1. Close to the ground it is more and more about landing,
-	 * and then it would be in the way. Following the instruction hardly comes that low.
+	 * How clear the instruction is, with everything around it, from 0 to 1. Someone who is about to land wants to see the ground, so
+	 * low and slow it fades. It only comes back when they are fast again, or every tree would make it blink.
 	 */
 	var clarity = 1.0
 		private set
 	private var lastClarity = 1.0
+
+	/** Where [clarity] goes: only down during a landing. */
+	private var clearest = 1.0
 
 	private val tops = Tops()
 
@@ -180,9 +182,9 @@ object ElytraHud {
 	/** How close the next turn is, from 0 to 1. Null in modes without turns and while holding. */
 	val nextTurn: Float? get() = if (hasTurns) guide.turn else null
 
-	/** Whether a firework would help. It goes by how the player flies, not by whether they have any. */
-	val boost: Boost
-		get() = if (hasTurns) guide.boost else if (speed > ElytraGuide.FIREWORK_SPEED) Boost.DONT else Boost.CAN
+	/** Whether a firework could give height. It goes by how the player flies, not by whether they have any. */
+	val canBoost: Boolean
+		get() = if (hasTurns) guide.canBoost else speed <= ElytraGuide.FIREWORK_SPEED
 
 	private val hasTurns: Boolean get() = mode == Mode.SPEED
 
@@ -222,13 +224,13 @@ object ElytraHud {
 			screenWidth / 2 - width / 2 to min(screenHeight / 2 + (screenHeight * BELOW_PART).roundToInt(), screenHeight - HOTBAR - height)
 		},
 		sample = { graphics, part ->
-			val below = plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), Colors.GREEN_DARK, Colors.GREEN, turn = 0.4f, Boost.DONT)
+			val below = plate(graphics, Minecraft.getInstance().font, "DESCEND", middle(part), part.top(), Colors.GREEN_DARK, Colors.GREEN, turn = 0.4f, canBoost = false)
 			PaceSlider.draw(graphics, middle(part), below + SLIDER_GAP, pace.toFloat(), visible = 1.0)
 		},
 	)
 
 	val wearPart = HudPart(
-		"elytra_wear", "Elytra durability", isOn = { enabled && wearSign },
+		"elytra_wear", "Elytra low alert", isOn = { enabled && wearSign },
 		size = { Minecraft.getInstance().font.width("ELYTRA LOW ~0:59") + 11 to 15 },
 		// Under the alerts, with room for one.
 		home = { screenWidth, _, width, _ -> screenWidth / 2 - width / 2 to Alerts.TOP + Alerts.STEP * max(1, Alerts.count) },
@@ -260,6 +262,7 @@ object ElytraHud {
 			isShown = false
 			glidingTicks = 0
 			clarity = 0.0
+			clearest = 1.0
 		} else if (sneakSwitches && isShown) {
 			// With sneaking set to toggle, every press changes the key's state and none is a release.
 			val toggles = minecraft.options.toggleCrouch().get()
@@ -284,9 +287,10 @@ object ElytraHud {
 		height = ground?.let { (player.y - it).roundToInt() }
 
 		lastClarity = clarity
-		val clear = ground?.let { LEAST_CLEAR + (1 - LEAST_CLEAR) * ((player.y - it - FAINT_BELOW) / (CLEAR_ABOVE - FAINT_BELOW)).coerceIn(0.0, 1.0) } ?: 1.0
-		// Not at once, or every tree would make it blink.
-		if (isShown) clarity += (clear - clarity).coerceIn(-CLARITY_STEP, CLARITY_STEP)
+		val near = ground?.let { ((CLEAR_ABOVE - (player.y - it)) / (CLEAR_ABOVE - GONE_BELOW)).coerceIn(0.0, 1.0) } ?: 0.0
+		val slow = ((CLEAR_SPEED - speed) / (CLEAR_SPEED - FAINT_SPEED)).coerceIn(0.0, 1.0)
+		clearest = if (speed > CLEAR_SPEED) 1.0 else min(clearest, 1 - near * slow)
+		if (isShown) clarity += (clearest - clarity).coerceIn(-CLARITY_STEP, CLARITY_STEP)
 
 		// Also in the other modes, so that it knows where the player is when it is switched on.
 		val room = player.y - max(ground ?: player.level().minY.toDouble(), groundAhead(player))
@@ -383,9 +387,10 @@ object ElytraHud {
 		} else if (instruction != null) {
 			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
 			val inside = pitch in shown
-			below = plate(
+			// Gliding is only holding one angle, and the ribbon says that by itself.
+			if (mode != Mode.GLIDE) below = plate(
 				graphics, font, instruction.name, middle(plate), plate.top(),
-				if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN, nextTurn, boost, clear,
+				if (inside) Colors.GREEN_DARK else Colors.MAIN_DARK, if (inside) Colors.GREEN else Colors.MAIN, nextTurn, canBoost, clear,
 			) + 4
 			drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, inside, clear)
 			drawNext(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, shown, clear)
@@ -453,10 +458,14 @@ object ElytraHud {
 	/** The exact angle, where the ribbon has its pointer. It stays there when the ribbon is gone. */
 	private fun drawPitch(graphics: GuiGraphicsExtractor, font: Font, part: ScreenRectangle, pitch: Float) {
 		// The game counts down as positive, a graph would not.
-		val text = String.format(Locale.ROOT, "%.2f°", -pitch).replace("-0.00", "0.00")
+		val text = degrees(-pitch, decimals = 2)
 		radius = radius(graphics.guiHeight())
 		graphics.text(font, text, part.left() + POINTER + BAND + 6, part.top() + radius - 3, Colors.TEXT)
 	}
+
+	/** Never as minus zero. */
+	private fun degrees(angle: Float, decimals: Int): String =
+		String.format(Locale.ROOT, "%.${decimals}f°", angle).let { if (it.any { digit -> digit in '1'..'9' }) it else it.removePrefix("-") }
 
 	private fun middle(part: ScreenRectangle): Int = part.left() + part.width() / 2
 
@@ -467,13 +476,13 @@ object ElytraHud {
 	private fun plateSize(): Float = Minecraft.getInstance().window.guiScale.let { (it * 1.5).roundToInt().toFloat() / it }
 
 	/** The instruction and whether to use a firework, larger, with a bar under it that fills up until the next turn. Returns where it ends. */
-	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, fill: Int, edge: Int, turn: Float? = null, boost: Boost? = null, visible: Double = 1.0): Int {
+	private fun plate(graphics: GuiGraphicsExtractor, font: Font, text: String, x: Int, top: Int, fill: Int, edge: Int, turn: Float? = null, canBoost: Boolean? = null, visible: Double = 1.0): Int {
 		val size = plateSize()
 		graphics.pose().pushMatrix()
 		graphics.pose().translate(x.toFloat(), top.toFloat())
 		graphics.pose().scale(size, size)
-		val width = sign(graphics, font, text, 0, 0, fill, edge, room = if (boost == null) 0 else BoostIcon.ROOM, visible = visible)
-		if (boost != null) BoostIcon.draw(graphics, width - width / 2 - 1, 1, boost, visible)
+		val width = sign(graphics, font, text, 0, 0, fill, edge, room = if (canBoost == null) 0 else BoostIcon.ROOM, visible = visible)
+		if (canBoost != null) BoostIcon.draw(graphics, width - width / 2 - 1, 1, canBoost, visible)
 		if (turn != null) {
 			val left = -width / 2
 			graphics.fill(left, 17, left + width, 20, faded(SHADOW, visible))
@@ -555,7 +564,7 @@ object ElytraHud {
 		if (abs(at - y) < 10) return
 		graphics.pose().pushMatrix()
 		graphics.pose().translate((x + BAND + 6).toFloat(), (at - 3).toFloat())
-		graphics.text(font, "${-middle(range).roundToInt()}°", 0, 0, color)
+		graphics.text(font, degrees(-middle(range), decimals = 1), 0, 0, color)
 		graphics.pose().popMatrix()
 	}
 
@@ -628,11 +637,14 @@ object ElytraHud {
 	private const val SHORT_GLIDE = 40
 	private const val SLOW_GLIDE = 15.0
 
-	/** In blocks above the ground: from where to where the instruction fades. Then how much is left of it, and how much it changes in one tick at most. */
-	private const val CLEAR_ABOVE = 14.0
-	private const val FAINT_BELOW = 2.0
-	private const val LEAST_CLEAR = 0.25
+	/** In blocks above the ground: from where to where the instruction fades until it is gone. Then how much that changes in one tick at most. */
+	private const val CLEAR_ABOVE = 10.0
+	private const val GONE_BELOW = 5.0
 	private const val CLARITY_STEP = 0.1
+
+	/** In blocks per second: up to the first it fades fully close to the ground, and from the second on not at all. Well below the 34 of a firework, or it would come and go when flying over trees with those. */
+	private const val FAINT_SPEED = 20.0
+	private const val CLEAR_SPEED = 25.0
 	private const val FAINTEST = 0.05
 
 	/** Between the two columns of numbers. */

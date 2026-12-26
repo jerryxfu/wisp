@@ -125,7 +125,7 @@ class LayoutScreen(private val parent: Screen?) : Screen(Component.literal("Wisp
 		}
 		(pointed ?: chosen)?.let { extractName(graphics, it) }
 
-		val help = if (parts.isEmpty()) "Nothing to move: the flight directors and server health are off." else "Drag to move, right-click to put back."
+		val help = if (parts.isEmpty()) "Nothing to move. All parts of the display are off." else "Drag to move, right-click to reset."
 		// On something dark, or the hearts would show through.
 		val half = font.width(help) / 2 + 6
 		graphics.fill(width / 2 - half, height - 52, width / 2 + half, height - 27, Colors.CONTROL)

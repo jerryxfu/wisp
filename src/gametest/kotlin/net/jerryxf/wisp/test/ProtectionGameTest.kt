@@ -107,6 +107,7 @@ class ProtectionGameTest : FabricClientGameTest {
 			check(context.count("1000 entities") == 1) { "Open did not go to the Client page" }
 			context.liveScreenshot("wisp-menu-client")
 			context.click("Pin")
+			context.liveScreenshot("wisp-menu-client-pin", keepCursor = true) // with its tooltip
 			context.setScreen { null }
 			context.input.pressKey { it.keyInventory }
 			context.waitForScreen(InventoryScreen::class.java)

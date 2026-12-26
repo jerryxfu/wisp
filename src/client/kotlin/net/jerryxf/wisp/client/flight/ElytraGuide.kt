@@ -34,18 +34,6 @@ class ElytraGuide {
 		TOO_LOW("TOO LOW"),
 	}
 
-	/** What a firework would do now. It pulls towards [FIREWORK_SPEED] where the player looks, so in anything faster it is a brake. */
-	enum class Boost {
-		/** It would slow down, or push down. */
-		DONT,
-
-		/** It would give height. */
-		CAN,
-
-		/** Height is what is missing. */
-		USE,
-	}
-
 	private enum class Phase {
 		/** Look down to build up speed. */
 		DIVE,
@@ -122,7 +110,8 @@ class ElytraGuide {
 	var alert: Alert? = null
 		private set
 
-	var boost = Boost.CAN
+	/** Whether a firework could give height now. It pulls towards [FIREWORK_SPEED] where the player looks, so in anything faster it is a brake. */
+	var canBoost = true
 		private set
 
 	val instruction: Instruction
@@ -240,13 +229,8 @@ class ElytraGuide {
 			else -> Alert.TOO_LOW
 		}
 		// Slightly past it to change back, or it would flicker.
-		val quick = speed >= if (boost == Boost.DONT) FIREWORK_SPEED else FIREWORK_SPEED + 2
-		boost = when {
-			alert != null -> Boost.USE
-			phase == Phase.DIVE || phase == Phase.LEVEL || quick -> Boost.DONT
-			fast && !isFast -> Boost.USE
-			else -> Boost.CAN
-		}
+		val quick = speed >= if (canBoost) FIREWORK_SPEED + 2 else FIREWORK_SPEED
+		canBoost = phase != Phase.DIVE && phase != Phase.LEVEL && !quick
 		turn = when (phase) {
 			// Whichever comes first, the end of the dive or the ground. Holding one angle, only the ground counts.
 			Phase.DIVE -> when (val seconds = style.seconds) {

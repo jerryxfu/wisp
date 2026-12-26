@@ -6,6 +6,7 @@
 		"ClientLevelMixin",
 		"ConnectScreenMixin",
 		"ConnectionMixin",
+		"IrisShadowMixin",
 		"LevelExtractorMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",

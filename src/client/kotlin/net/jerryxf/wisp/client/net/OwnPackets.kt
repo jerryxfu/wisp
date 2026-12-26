@@ -19,7 +19,7 @@ class SavedPacket internal constructor(
 ) {
 	/** Fails with a message for the player. */
 	fun open(): PacketForm {
-		check(version == VERSION) { "Saved in Minecraft $version. Make it again" }
+		check(version == VERSION) { "Saved in Minecraft $version. Make it again for this version." }
 		val form = PacketForm.of(PacketBytes.read(Base64.getDecoder().decode(bytes)))
 		for (value in form.values) if (value.canBeAuto) value.auto = value.name in auto
 		return form
@@ -87,7 +87,7 @@ object OwnPackets {
 	/** They leave together, so the server handles them in the same tick. They do not wait behind what is on hold. */
 	internal fun sendNow(packet: Packet<*>, times: Int) {
 		val connection = checkNotNull(Minecraft.getInstance().connection) { "Join a world first" }.connection
-		check(MasterSwitch.allowsRestricted) { "Not allowed here" }
+		check(MasterSwitch.allowsRestricted) { "Sending is off here" }
 		// Here a wrong value is only a message. In the connection it would end the game on this server.
 		PacketBytes.write(packet)
 		PacketTap.control = true

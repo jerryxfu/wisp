@@ -144,13 +144,13 @@ object ServerHealth {
 
 	private fun alert(): Alert? {
 		val text = when (state) {
-			State.HANGING -> "SERVER HANGS"
-			State.LOST -> "NO CONNECTION"
-			State.SILENT -> "NO ANSWER"
+			State.HANGING -> "SERVER HANGING"
+			State.LOST -> "CONNECTION LOST"
+			State.SILENT -> "NO RESPONSE"
 			State.FINE -> return if (backTicks > 0) Alert("BACK AFTER ${decimal(silence)} s", Colors.GREEN_DARK, Colors.GREEN) else null
 		}
 		val hangs = state == State.HANGING
-		return Alert("$text ${silence.toInt()} s", if (hangs) Colors.RED_DARK else Colors.ORANGE_DARK, if (hangs) Colors.RED else Colors.ORANGE)
+		return Alert("$text ${decimal(silence)} s", if (hangs) Colors.RED_DARK else Colors.ORANGE_DARK, if (hangs) Colors.RED else Colors.ORANGE)
 	}
 
 	/** The ticks per second as text, with its color. */

@@ -17,6 +17,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import net.minecraft.util.Util
 import java.time.Duration
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -121,6 +122,40 @@ internal open class FlatButton(label: String, width: Int, height: Int = CONTROL_
 	}
 
 	override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
+}
+
+/** Resets a lot at once, so it asks first: only a second click within a few seconds does it. */
+internal class ResetButton(private val label: String, explanation: String, private val reset: () -> Unit) : FlatButton(label, WIDTH, action = {}) {
+	private var askedAt = 0L
+
+	private val isAsking get() = askedAt > 0 && Util.getMillis() - askedAt < ASK_MS
+
+	init {
+		setTooltip(Tooltip.create(Component.literal(explanation)))
+		setTooltipDelay(Duration.ofMillis(600))
+	}
+
+	fun cancel() {
+		askedAt = 0
+	}
+
+	override fun onPress(input: InputWithModifiers) {
+		if (isAsking) {
+			cancel()
+			reset()
+		} else askedAt = Util.getMillis()
+	}
+
+	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+		message = Component.literal(if (isAsking) "Are you sure?" else label)
+		super.extractContents(graphics, mouseX, mouseY, a)
+		if (isAsking) graphics.outline(x, y, width, height, Colors.RED)
+	}
+
+	private companion object {
+		const val WIDTH = 86
+		const val ASK_MS = 4000
+	}
 }
 
 /** Shows the current choice and goes to the next one when pressed. */

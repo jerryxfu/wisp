@@ -3,6 +3,7 @@ package net.jerryxf.wisp.client.menu
 import com.mojang.blaze3d.platform.InputConstants
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.jerryxf.wisp.client.chat.tellPlayer
 import net.jerryxf.wisp.client.net.OwnPackets
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketKind
@@ -17,7 +18,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.util.Util
 
-/** The pinned packets, with what to do with them and the buttons that release or throw away what is on hold. */
+/** The pinned packets, with what to do with them and the buttons that release or drop what is on hold. */
 object PacketPanel : SidePanel<PacketKind>("packet_panel", "Packets", { PacketPanel.enabled && PacketTap.control }, { _, _, _, _ -> 4 to 4 }) {
 	/** For both panels. */
 	var enabled = true
@@ -29,7 +30,7 @@ object PacketPanel : SidePanel<PacketKind>("packet_panel", "Packets", { PacketPa
 
 	private val controls = HashMap<PacketKind, PacketControls>()
 	private val release by lazy { FlatButton("", 10, BUTTON) { PacketDelay.release() } }
-	private val discard by lazy { FlatButton("Throw away", 10, BUTTON) { PacketDelay.discard() } }
+	private val discard by lazy { FlatButton("", 10, BUTTON) { PacketDelay.discard() } }
 
 	/** Only where it can do something. */
 	override val isShown get() = enabled && PacketTap.controlling
@@ -68,6 +69,7 @@ object PacketPanel : SidePanel<PacketKind>("packet_panel", "Packets", { PacketPa
 
 	override fun placeFoot(left: Int, right: Int, top: Int): List<AbstractWidget> {
 		release.message = Component.literal("Release ${PacketDelay.onHold}")
+		discard.message = Component.literal("Drop ${PacketDelay.onHold}")
 		release.width = (right - left - 2) / 2 - 2
 		discard.width = right - left - 2 - release.width
 		release.setPosition(left, top)
@@ -108,7 +110,7 @@ object PacketPanel : SidePanel<PacketKind>("packet_panel", "Packets", { PacketPa
 
 /** The packets the player saved, with a button to send each. */
 object SavedPanel : SidePanel<SavedPacket>(
-	"saved_panel", "Saved", { PacketPanel.enabled && PacketTap.control && OwnPackets.saved.isNotEmpty() },
+	"saved_panel", "Saved packets", { PacketPanel.enabled && PacketTap.control && OwnPackets.saved.isNotEmpty() },
 	{ screenWidth, _, width, _ -> screenWidth - width - 4 to 4 },
 ) {
 	private const val SHOWN_MS = 1000
@@ -144,6 +146,6 @@ object SavedPanel : SidePanel<SavedPacket>(
 		sent = packet
 		sentAt = Util.getMillis()
 		failed = problem != null
-		if (problem != null) minecraft.player?.sendSystemMessage(Component.literal("Wisp: ${packet.name}: $problem"))
+		if (problem != null) tellPlayer("${packet.name}: $problem")
 	}
 }
