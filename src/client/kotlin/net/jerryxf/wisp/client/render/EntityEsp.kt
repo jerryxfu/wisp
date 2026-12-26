@@ -28,6 +28,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.vehicle.VehicleEntity
 import net.minecraft.world.phys.AABB
 import java.util.EnumSet
+import kotlin.math.sqrt
 
 /**
  * Extrasensory perception: boxes that show where players, mobs, items and the rest are. Only draws where [MasterSwitch] allows it.
@@ -138,12 +139,12 @@ object EntityEsp : FrameListener {
 			lastDrawn++
 			if (hasBox) Draw.opening(box, color, openness(entity, pos.distanceTo(feet)), throughWalls = throughWalls)
 			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
-			if (isUnseen(entity)) Draw.hiddenEye(frame, box.center, strength(distance), Draw.labelScale(distance), throughWalls)
+			if (isUnseen(entity)) Draw.hiddenEye(frame, box.center, strength(distance), labelScale(distance), throughWalls)
 			if (hasLabel) {
 				val label = "${entity.name.string} ${"%.1f".format(distance)} m"
 				// The game's own name tag, which players always have, goes between the box and the label.
 				val top = box.ysize + if (entity.shouldShowName()) NAME_TAG else 0.0
-				Draw.label(label, pos.add(0.0, top, 0.0), Draw.faded(Colors.GRAY_LIGHT, strength(distance)), Draw.labelScale(distance), throughWalls)
+				Draw.label(label, pos.add(0.0, top, 0.0), Draw.faded(Colors.GRAY_LIGHT, strength(distance)), labelScale(distance), throughWalls)
 			}
 		}
 	}
@@ -199,6 +200,15 @@ object EntityEsp : FrameListener {
 		else -> Target.OTHER
 	}
 
+	/**
+	 * Further away there are more and more of them, so they get smaller on the screen, down to half. Less in a low window, where the lines
+	 * of the letters would get thinner than a pixel, and nobody could read them.
+	 */
+	private fun labelScale(distance: Double): Float {
+		val least = (READABLE_HEIGHT / Minecraft.getInstance().window.height).coerceIn(0.5, 1.0)
+		return Draw.labelScale(distance) * sqrt(SHRINKING / distance.coerceAtLeast(SHRINKING)).coerceAtLeast(least).toFloat()
+	}
+
 	/** Whether it is invisible, which is worth knowing of a player or a mob. Invisible armor stands and item frames are only decoration. */
 	fun isUnseen(entity: Entity): Boolean = entity.isInvisible && classify(entity) != Target.OTHER
 
@@ -210,6 +220,12 @@ object EntityEsp : FrameListener {
 	private const val NEAR_LEAST = 0.5
 	private const val TRACER_NEAR = 20.0
 	private const val TRACER_LEAST = 0.2
+
+	/** From here on labels get smaller. Before that they do as everything does. */
+	private const val SHRINKING = 14.0
+
+	/** In a window this high, in pixels, labels are as small as they can be read without getting smaller. */
+	private const val READABLE_HEIGHT = 780.0
 
 	/** How far the game's name tag reaches above the entity. */
 	private const val NAME_TAG = 0.5

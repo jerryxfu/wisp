@@ -1,8 +1,10 @@
 # Changelog
 
-## 1.2.0 (not released yet)
+## 1.1.1
 
-- **ESP:** name and distance have a switch per category, next to those for boxes and tracers, and also work without a box.
+For Minecraft 26.3 on Fabric. Your settings stay.
+
+- **ESP:** name and distance have a switch per category, next to those for boxes and tracers, and also work without a box. They get smaller further away.
 - **ESP:** a crossed-out eye marks players and mobs that are invisible.
 - **Block markers:** every marker gets a random color, never the same twice in a row.
 - **Menu:** in a small window, the search no longer covers `Reset settings`.
