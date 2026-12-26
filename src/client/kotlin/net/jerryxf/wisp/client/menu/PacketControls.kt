@@ -25,7 +25,7 @@ internal class SegmentButton(
 
 	override fun onPress(input: InputWithModifiers) = action()
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		if (message.string != label()) message = Component.literal(label())
 		val bright = chosen() && allowed()
 		graphics.fill(x + 1, y + 1, right - 1, bottom - 1, if (bright) Colors.MAIN else if (chosen() || isLit) Colors.MAIN_DARK else Colors.CONTROL)

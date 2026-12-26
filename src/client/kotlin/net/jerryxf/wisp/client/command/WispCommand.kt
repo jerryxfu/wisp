@@ -35,7 +35,7 @@ import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.ServerAccess.Place
 import net.minecraft.ChatFormatting
-import net.minecraft.commands.SharedSuggestionProvider
+import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.chat.Component
 import kotlin.reflect.KMutableProperty0
 import kotlin.reflect.KMutableProperty1
@@ -178,7 +178,7 @@ object WispCommand {
 		.then(literal("log").then(kindSwitch("logged", PacketKind::log)))
 		.then(literal("pin").then(kindSwitch("pinned", PacketKind::pinned)))
 		.then(literal("send").then(argument("name", StringArgumentType.greedyString())
-			.suggests { _, builder -> SharedSuggestionProvider.suggest(OwnPackets.saved.map { it.name }, builder) }
+			.suggests { _, builder -> SuggestionContext.suggest(OwnPackets.saved.map { it.name }, builder) }
 			.executes { ctx ->
 				val name = StringArgumentType.getString(ctx, "name")
 				val packet = OwnPackets.find(name) ?: return@executes fail(ctx, "No saved packet is called $name.")
@@ -289,7 +289,7 @@ object WispCommand {
 	 */
 	private fun pattern(name: String, label: String, empty: String, list: MutableList<String>): Node = literal(name).then(
 		argument("text", StringArgumentType.greedyString())
-			.suggests { _, builder -> SharedSuggestionProvider.suggest(PacketLog.knownIds(), builder) }
+			.suggests { _, builder -> SuggestionContext.suggest(PacketLog.knownIds(), builder) }
 			.executes {
 				val text = StringArgumentType.getString(it, "text").trim().lowercase()
 				change(it, label, { list.joinToString().ifEmpty { empty } }) {

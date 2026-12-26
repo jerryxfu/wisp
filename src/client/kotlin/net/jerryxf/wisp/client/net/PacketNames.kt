@@ -124,6 +124,7 @@ internal object PacketNames {
 		teleport_entity | An entity teleports
 		rotate_head | An entity turns its head
 		set_entity_motion | An entity gets another speed, such as knockback
+		add_entity_motion | An entity gets a push on top of its speed, such as from an explosion
 		set_entity_data | What an entity is like: burning, sneaking, its name
 		set_equipment | What an entity wears and holds
 		set_passengers | Who rides an entity

@@ -64,7 +64,7 @@ class ProtectionGameTest : FabricClientGameTest {
 				val furthest = drawn.filter { it is ArmorStand }.maxOf { it.distanceToSqr(eye) }
 				val hidden = client.level!!.entitiesForRendering().filter { it !in drawn.toSet() }
 				check(hidden.all { it.distanceToSqr(eye) >= furthest - 0.01 }) { "something near was hidden for something further away" }
-				check(client.levelExtractor.entityStatistics()!!.substringAfter("E: ").substringBefore('/').toInt() <= 1000) { "the game drew ${client.levelExtractor.entityStatistics()}" }
+				check(client.levelExtractor.renderedEntityCount <= 1000) { "the game drew ${client.levelExtractor.renderedEntityCount} entities" }
 			}
 			check(context.fromClient { Alerts.count } == 1) { "there should be one alert" }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+For Minecraft 26.4 on Fabric. Your settings stay. For Minecraft 26.3, use 1.1.1.
+
+- Wisp works on Minecraft 26.4.
+- **Baritone** is not out for 26.4 yet. Its page and its switch come back when it is.
+- **Packets:** the new packet `add_entity_motion` is in the list.
+- **Flight alerts:** `PULL UP` and `STALL` work together. When you are about to hit the ground, you see the one that gets you out best, until
+  the danger is over. `STALL` is as large as `PULL UP`, and always means the same: look nearly level.
+- **Elytra display:** it fades earlier while you land, from 20 blocks above the ground, and the flight alerts fade with it.
+
 ## 1.1.1
 
 For Minecraft 26.3 on Fabric. Your settings stay.

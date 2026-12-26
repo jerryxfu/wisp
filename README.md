@@ -1,6 +1,6 @@
 # Wisp
 
-Personal client-side Fabric mod for Minecraft 26.3, written in Kotlin with the mixins in Java.
+Personal client-side Fabric mod for Minecraft 26.4, written in Kotlin with the mixins in Java.
 It guides elytra flight, shows how the server is doing, draws in the world, shows packets, and can delay, hold or drop them.
 
 ## Menu
@@ -205,13 +205,13 @@ These signs show in every mode, only the most urgent one:
 |---|---|
 | `PULL UP` | You are about to crash. Look up now. If you wait another second, that will not be enough anymore |
 | `TURN AWAY` | What is ahead is too high to get over, even when you pull up right now |
-| `STALL` | You keep looking up without the speed for it and are about to fall. Look down to get speed back |
+| `STALL` | You keep looking up without the speed for it. Look nearly level: that is where you fall slowest, and get speed back |
 
-The first two look 4 seconds ahead through the real blocks, so they also work in caves and the Nether, but not further than the chunks you have.
+They stay until the danger is over. For a crash they look 4 seconds ahead through the real blocks, so they also work in caves and the Nether, but not further than the chunks you have.
 
 Nothing shows for a short hop: it starts after 2 seconds, or as soon as you go faster than 15 m/s.
-For a clear view while landing, the instruction and everything around it fade from 10 blocks above the ground and are gone at 5. They stay while you are faster than 25 m/s,
-and come back as soon as you are. The numbers, your exact angle, the flight path marker and the crash warning always stay clear.
+For a clear view while landing, the instruction, the signs and everything around them fade from 20 blocks above the ground and are gone at 15. They stay while you are faster than 24 m/s,
+and come back as soon as you are. The numbers, your exact angle and the flight path marker always stay clear.
 
 The angles follow from your speed on every tick. They were found by searching with the game's own glide formula and simulated pilots who react late and aim
 badly. `ElytraGameTest` flies them in the real game. If an update changes gliding, it fails, and the
@@ -221,6 +221,7 @@ numbers in `ElytraGuide` have to be searched again.
 
 With [Baritone](https://github.com/cabaletta/baritone) installed, the menu has a page with all its
 settings. It is a mod of its own: Wisp works without it and does not contain it.
+Baritone is not out for Minecraft 26.4 yet, and the page comes back when it is.
 
 The most used settings come first, with a plainer name in front of Baritone's own. The page and Baritone's `#set` command
 change the same settings, and both save them in Baritone's own `baritone/settings.txt`.
@@ -301,7 +302,7 @@ Nothing is delayed, held or dropped during login or configuration.
 |---|---|
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `HiddenEye` (the mark for what is invisible), `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
-| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash is coming), `StallWarning` (looking up without speed), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
+| `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
@@ -336,7 +337,8 @@ Needs JDK 25. Open the folder in IntelliJ and let it import the Gradle project; 
 | `./gradlew genSources` | Decompile Minecraft so IntelliJ can show and search its source |
 
 The dev client also loads Mod Menu. For Baritone, put its jar in `run/mods`. The game tests get the
-release named in `gradle.properties`, which Wisp also compiles against.
+release named in `gradle.properties`, which Wisp also compiles against. Until there is one for Minecraft 26.4, that is the one for 26.3:
+the game does not start with it, so the tests need `-Pbaritone=none`, and `run/mods` has to be without it.
 
 To use the mod in a launcher instance, copy `build/libs/wisp-<version>.jar` into the instance's
 `mods` folder next to Fabric API and Fabric Language Kotlin.

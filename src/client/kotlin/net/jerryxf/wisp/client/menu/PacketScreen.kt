@@ -16,7 +16,6 @@ import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
 import kotlin.math.min
 
 /**
@@ -108,7 +107,7 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 
 	private fun addFoot() {
 		val y = bottom - 41
-		val name = EditBox(font, 110, CONTROL_HEIGHT, Component.literal("Name"))
+		val name = TextBox(110, "Name")
 		name.setMaxLength(40)
 		name.value = typedName
 		// What it is called when nothing is typed.
@@ -163,17 +162,17 @@ internal class PacketScreen(private val parent: Screen, private val kind: Packet
 	}
 
 	/** The menu stays visible behind it, but darker. */
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
-		super.extractBackground(graphics, mouseX, mouseY, a)
-		parent.extractRenderState(graphics, -1, -1, a)
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+		super.extractBackground(graphics)
+		graphics.extractWithoutMouse { parent.extractRenderState(graphics) }
 		graphics.nextStratum()
 		graphics.fill(0, 0, width, height, Colors.DIMMED)
 		graphics.fill(left, top, right, bottom, BACKGROUND)
 		graphics.outline(left - 1, top - 1, right - left + 2, bottom - top + 2, Colors.MAIN_DARK)
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
-		super.extractRenderState(graphics, mouseX, mouseY, a)
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
+		super.extractRenderState(graphics)
 		val room = right - left - 12
 		graphics.text(font, font.fit("${kind.arrow} ${kind.name}", room - 116), left + 6, top + 7, Colors.MAIN)
 		graphics.text(font, font.fit(kind.words, room - 116), left + 6, top + 18, Colors.TEXT)
@@ -207,7 +206,7 @@ internal class ValueRow private constructor(val value: PacketValue, private val 
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
-		if (value.canBeAuto) control?.visible = !value.auto
+		if (value.canBeAuto) control?.isVisible = !value.auto
 		graphics.text(font, font.fit(value.name, right - left), left, contentYMiddle - 4, if (value.isChanged) Colors.MAIN else Colors.TEXT)
 		// What cannot be typed stays as it was in the packet this was made from.
 		if (control == null && !value.auto) graphics.text(font, font.fit(value.text, right - left - 114), left + 114, contentYMiddle - 4, Colors.TEXT_MUTED)
@@ -233,10 +232,10 @@ internal class ChoiceRow private constructor(private val value: PacketValue, pri
 	override val wantedHeight = 4 + lines.size * (CONTROL_HEIGHT + 2)
 	override val hasLine get() = true
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
 		graphics.text(font, font.fit(value.name, 116), contentX + 4, y + 8, if (value.isChanged) Colors.MAIN else Colors.TEXT)
 		lines.forEachIndexed { index, line -> PacketControls.place(line, contentRight - 4 - PacketControls.width(line), y + 3 + index * (CONTROL_HEIGHT + 2)) }
-		for (button in children()) button.extractRenderState(graphics, mouseX, mouseY, a)
+		for (button in children()) button.extractRenderState(graphics)
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {}
@@ -256,7 +255,7 @@ internal class ChoiceRow private constructor(private val value: PacketValue, pri
 
 /** One value to read. */
 internal class ReadRow(private val value: PacketValue, width: Int) : Row(0, emptyList()) {
-	private val lines = font.splitter.splitLines(value.text, width - 130, Style.EMPTY).map { it.string }.take(MAX_LINES)
+	private val lines = font.lines(value.text, width - 130).take(MAX_LINES)
 
 	override val wantedHeight = 8 + lines.size.coerceAtLeast(1) * 10
 	override val hasLine get() = true

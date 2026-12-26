@@ -13,12 +13,10 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.ContainerObjectSelectionList
-import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.components.events.GuiEventListener
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
 
 /** The scrolling part of [WispScreen]. Rows can differ in height. */
 internal class RowList(minecraft: Minecraft, width: Int, height: Int, x: Int, y: Int) :
@@ -40,9 +38,9 @@ internal class RowList(minecraft: Minecraft, width: Int, height: Int, x: Int, y:
 		if (focused !in rows) focused = null
 	}
 
-	override fun extractItem(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float, entry: Row) {
+	override fun extractItem(graphics: GuiGraphicsExtractor, entry: Row) {
 		if (entry.hasLine && entry !== children().first()) graphics.horizontalLine(entry.x, entry.x + entry.width - 1, entry.y, Colors.LINE)
-		super.extractItem(graphics, mouseX, mouseY, a, entry)
+		super.extractItem(graphics, entry)
 	}
 
 	// A click on "Remove" takes its own row away, and vanilla then tries to focus that row.
@@ -79,7 +77,7 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 	override fun children(): List<AbstractWidget> = controls
 	override fun narratables(): List<AbstractWidget> = controls
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
 		if (shade == Shade.LIGHT) graphics.fill(x, y, x + width, y + height, Colors.UNFOLDED)
 
 		var right = contentRight - 4
@@ -87,7 +85,7 @@ internal abstract class Row(private val indent: Int, private val controls: List<
 			right -= control.width
 			control.x = right
 			control.y = controlsMiddle - control.height / 2
-			control.extractRenderState(graphics, mouseX, mouseY, a)
+			control.extractRenderState(graphics)
 			right -= gap
 		}
 		extractText(graphics, contentX + 4 + indent, right)
@@ -127,25 +125,25 @@ internal abstract class HeadRow private constructor(
 	protected open val canUnfold: Boolean get() = true
 
 	fun updateFoldButton() {
-		fold.visible = canUnfold
+		fold.isVisible = canUnfold
 		fold.update()
 	}
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
 		val isUnfolded = context.isUnfolded(owner)
 		if (isUnfolded) graphics.fill(x, y, x + width, y + height, Colors.UNFOLDED)
 		var right = contentRight - 4
 		for (control in others.asReversed()) {
 			right -= control.width
 			control.setPosition(right, controlsMiddle - control.height / 2)
-			control.extractRenderState(graphics, mouseX, mouseY, a)
+			control.extractRenderState(graphics)
 			right -= gap
 		}
 		extractText(graphics, x + FoldButton.TEXT_LEFT, right)
 		if (!isUnfolded && context.anyUnfolded) graphics.fill(x, y, x + width, y + height, Colors.DIMMED)
 		fold.setRectangle((if (others.isEmpty()) x + width else right) - x, height, x, y)
 		fold.arrowMiddle = nameMiddle
-		fold.extractRenderState(graphics, mouseX, mouseY, a)
+		fold.extractRenderState(graphics)
 	}
 }
 
@@ -154,7 +152,7 @@ internal class FeatureRow(private val feature: Feature, width: Int, context: Row
 	HeadRow(feature, context, listOfNotNull(open?.let { LinkButton("Open", it) }, SwitchButton(feature.enabled, feature::allowed))) {
 
 	// The arrow and the switch take about 60 pixels, "Off here" 50 more, and the link 40.
-	private val description = font.splitter.splitLines(feature.description, width - (if (open == null) 115 else 155), Style.EMPTY).map { it.string }
+	private val description = font.lines(feature.description, width - (if (open == null) 115 else 155))
 
 	override val canUnfold get() = feature.options.isNotEmpty()
 	override val gap get() = 10
@@ -305,7 +303,7 @@ internal class SettingRow private constructor(
 	override val controlsMiddle get() = if (controlsBelow) y + height - 4 - CONTROL_HEIGHT / 2 else contentYMiddle
 
 	init {
-		reset.visible = setting.isChanged()
+		reset.isVisible = setting.isChanged()
 		reset.setTooltip(Tooltip.create(Component.literal("Resets to ${setting.default.ifEmpty { "none" }}.")))
 	}
 
@@ -313,9 +311,9 @@ internal class SettingRow private constructor(
 		(control as? LineBox)?.apply()
 	}
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
-		reset.visible = setting.isChanged()
-		super.extractContent(graphics, mouseX, mouseY, hovered, a)
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
+		reset.isVisible = setting.isChanged()
+		super.extractContent(graphics, hovered)
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
@@ -337,9 +335,9 @@ internal class SettingRow private constructor(
 internal class CardRow(private val name: () -> String, private val values: () -> List<Pair<String, Pair<String, Int>>>) : Row(0, emptyList()) {
 	override val wantedHeight = 24 + (values().size + COLUMNS - 1) / COLUMNS * LINE
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
 		graphics.fill(x, y, x + width, y + height - 3, Colors.PANEL)
-		super.extractContent(graphics, mouseX, mouseY, hovered, a)
+		super.extractContent(graphics, hovered)
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {
@@ -420,7 +418,7 @@ private fun pinButton(pin: Option.Switch) = SegmentButton({ "Pin" }, 30, CONTROL
 
 /** What the player cannot change, next to options they can: a name, its value, and why it is there. */
 internal class FixedRow(private val name: String, private val value: () -> String, why: String, width: Int, private val words: SearchWords) : Row(12, emptyList()) {
-	private val lines = font.splitter.splitLines(why, width - 28, Style.EMPTY).map { it.string }
+	private val lines = font.lines(why, width - 28)
 
 	override val wantedHeight = 21 + lines.size * 10
 	override val shade get() = Shade.LIGHT
@@ -508,8 +506,7 @@ internal class AddServerRow private constructor(private val box: AddressBox, add
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {}
 
-	class AddressBox(width: Int, private val added: (String) -> Unit) :
-		EditBox(Minecraft.getInstance().font, width, CONTROL_HEIGHT, Component.literal("Server address")) {
+	class AddressBox(width: Int, private val added: (String) -> Unit) : TextBox(width, "Server address") {
 
 		init {
 			setMaxLength(255)

@@ -4,7 +4,7 @@ import net.jerryxf.wisp.client.hud.SHADOW
 import net.jerryxf.wisp.client.hud.faded
 import net.jerryxf.wisp.client.menu.Colors
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.gui.GuiPipeline
 import net.minecraft.resources.Identifier
 
 /**
@@ -31,7 +31,7 @@ internal object BoostIcon {
 		val left = right - 3 - WIDTH
 		val strength = if (canBoost) 1.0 else 0.45
 		graphics.blit(
-			RenderPipelines.GUI_TEXTURED, PICTURE, left, top, PICTURE_LEFT, PICTURE_TOP, WIDTH, HEIGHT, PICTURE_SIZE, PICTURE_SIZE,
+			GuiPipeline.TEXTURED, PICTURE, left, top, PICTURE_LEFT, PICTURE_TOP, WIDTH, HEIGHT, PICTURE_SIZE, PICTURE_SIZE,
 			faded(0xFFFFFFFF.toInt(), strength * visible),
 		)
 		if (canBoost) return

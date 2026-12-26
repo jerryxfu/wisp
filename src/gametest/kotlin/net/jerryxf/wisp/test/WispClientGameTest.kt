@@ -29,11 +29,16 @@ import net.jerryxf.wisp.client.settings.MasterSwitch.Mode
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.ServerAccess.Place
 import net.jerryxf.wisp.client.settings.SettingsFile
+import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.navigation.FocusNavigationEvent
+import net.minecraft.client.gui.navigation.ScreenDirection
 import net.minecraft.client.gui.screens.PauseScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
 import net.minecraft.network.protocol.common.custom.DiscardedPayload
+import net.minecraft.network.protocol.game.ClientboundStartConfigurationPacket
 import net.minecraft.resources.Identifier
 import java.net.ServerSocket
 import java.nio.file.Files
@@ -207,6 +212,14 @@ class WispClientGameTest : FabricClientGameTest {
 		context.liveScreenshot("wisp-menu-search")
 		context.click("Collapse")
 		check(context.count("Expand") == 1) { "a feature unfolded by the search cannot be folded" }
+		context.onClient { client ->
+			val screen = client.gui.screen()!!
+			val box = screen.children().filterIsInstance<EditBox>().first()
+			screen.clearFocus()
+			box.nextFocusPath(FocusNavigationEvent.ArrowNavigation(ScreenDirection.UP))
+			screen.focused = box
+			check(box.capturesInput()) { "a text box needs Enter first after the arrow keys" }
+		}
 		context.click("Search")
 		context.input.pressKey(InputConstants.KEY_BACKSPACE)
 		context.waitTick()
@@ -375,7 +388,7 @@ class WispClientGameTest : FabricClientGameTest {
 		// Plugins only give themselves away on servers that have them, so these are made up.
 		context.onClient {
 			val connection = it.connection!!
-			for (command in listOf("essentials:home", "essentials:tpa", "bukkit:plugins")) connection.commands.register(LiteralArgumentBuilder.literal(command))
+			for (command in listOf("essentials:home", "essentials:tpa", "bukkit:plugins")) ServerInfo.commands!!.addChild(LiteralArgumentBuilder.literal<SuggestionContext>(command).build())
 			ServerInfo.onReceive(connection.connection, ClientboundCustomPayloadPacket(DiscardedPayload(Identifier.parse("voicechat:state"))))
 		}
 		context.waitTicks(2)
@@ -396,6 +409,12 @@ class WispClientGameTest : FabricClientGameTest {
 		context.waitTicks(2)
 		check(context.fromClient { ServerHealth.speedText.first } == "-") { "it still watches the server after the page was left" }
 		context.onClient { ServerHealth.enabled = true }
+
+		// A proxy moves the player to another server. The game keeps the commands until that one sends its own, but they say nothing about it.
+		context.onClient {
+			ServerInfo.onReceive(it.connection!!.connection, ClientboundStartConfigurationPacket.INSTANCE)
+			check(ServerInfo.plugins().isEmpty()) { "plugins of the server before: ${ServerInfo.plugins()}" }
+		}
 	}
 
 	/** Both kinds of restricted feature, with their switches on. */

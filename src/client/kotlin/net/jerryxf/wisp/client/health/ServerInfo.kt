@@ -1,14 +1,17 @@
 package net.jerryxf.wisp.client.health
 
+import com.mojang.brigadier.tree.CommandNode
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ClientPacketListener
 import net.minecraft.client.multiplayer.ServerData
+import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.Connection
 import net.minecraft.network.protocol.Packet
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
+import net.minecraft.network.protocol.game.ClientboundCommandsPacket
 import net.minecraft.network.protocol.game.ClientboundLoginPacket
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheRadiusPacket
 import net.minecraft.network.protocol.game.ClientboundSetSimulationDistancePacket
@@ -36,6 +39,10 @@ object ServerInfo {
 
 		@Volatile
 		var simulationDistance = 0
+
+		/** Whether it sent its commands. Until then, the game keeps those of the server before it. */
+		@Volatile
+		var commands = false
 	}
 
 	@Volatile
@@ -58,6 +65,7 @@ object ServerInfo {
 			}
 			is ClientboundSetChunkCacheRadiusPacket -> seen(connection).viewDistance = packet.radius
 			is ClientboundSetSimulationDistancePacket -> seen(connection).simulationDistance = packet.simulationDistance()
+			is ClientboundCommandsPacket -> seen(connection).commands = true
 			// A proxy does this to move the player to another server on the same connection.
 			is ClientboundStartConfigurationPacket -> latest = Seen(connection)
 		}
@@ -89,13 +97,17 @@ object ServerInfo {
 	val onlineMode: Boolean? get() = here?.login?.onlineMode()
 	val secureChat: Boolean? get() = here?.login?.enforcesSecureChat()
 
+	/** All commands of this server. The game only hands them out with the result of reading a command, so it reads an empty one. */
+	val commands: CommandNode<SuggestionContext>? get() =
+		listener?.takeIf { here?.commands == true }?.let { it.commandSuggestions().parse("", it.suggestionsProvider).parseResults().context.rootNode }
+
 	/**
 	 * Plugins and mods that give themselves away: by a command with their name in front, such as
 	 * `essentials:home`, or by a channel for packets of their own.
 	 */
 	fun plugins(): List<Found> {
-		val listener = listener ?: return emptyList()
-		val commands = listener.commands.root.children.map { it.name }.filter { ':' in it }.groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
+		if (listener == null) return emptyList()
+		val commands = commands?.children.orEmpty().map { it.name }.filter { ':' in it }.groupBy({ it.substringBefore(':') }, { it.substringAfter(':') })
 		// What it sent something on, and what it said it listens to.
 		val channels = (here?.channels.orEmpty() + ClientPlayNetworking.getSendable()).groupBy { it.namespace }
 		return (commands.keys + channels.keys).filter { it.lowercase() !in notPlugins && !it.startsWith("fabric-") }.map { id ->

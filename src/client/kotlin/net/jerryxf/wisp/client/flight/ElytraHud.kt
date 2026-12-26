@@ -86,17 +86,16 @@ object ElytraHud {
 	/** Whether to warn when the elytra is almost worn out. */
 	var wearSign = true
 
-	/** Whether to warn before the player flies into something. */
+	/** Whether to warn before the player flies or falls into something. */
 	var terrainSign = true
 
-	/** Whether to warn when the player looks up without the speed for it. */
+	/** Whether to warn when the player looks up without the speed for it, also far from the ground. */
 	var stallSign = true
 
 	private val guide = ElytraGuide()
-	private val stall = StallWarning()
 	private val terrain = TerrainWarning(::hit)
 
-	/** What to do right now not to crash, or null while there is nothing in the way. */
+	/** What to do right now not to crash or stall, or null while all is well. */
 	val warning: TerrainWarning.Kind? get() = terrain.kind
 
 	private var gliding = false
@@ -148,7 +147,7 @@ object ElytraHud {
 		val range = range ?: return null
 		val instruction = if (mode == Mode.GLIDE) Instruction.HOLD else guide.instruction
 		return when {
-			warning != null -> Instruction.CLIMB
+			warning != null -> if (warning == TerrainWarning.Kind.STALL) Instruction.DESCEND else Instruction.CLIMB
 			instruction != Instruction.HOLD -> instruction
 			pitch < range.start - NEAR -> Instruction.DESCEND
 			pitch > range.endInclusive + NEAR -> Instruction.CLIMB
@@ -160,7 +159,7 @@ object ElytraHud {
 	val range: ClosedFloatingPointRange<Float>?
 		get() = when (mode) {
 			Mode.OFF -> null
-			else if warning != null -> TerrainWarning.CLIMB_RANGE
+			else if warning != null -> warning?.range
 			Mode.SPEED -> guide.from..guide.to
 			Mode.GLIDE -> ElytraGuide.FLAT
 		}
@@ -168,9 +167,8 @@ object ElytraHud {
 	/** Why the mode cannot do its thing right now, or null when it can. */
 	val alert: ElytraGuide.Alert? get() = if (hasTurns) guide.alert else null
 
-	/** The red sign under the instruction, only the most urgent one. A crash that is coming is above all of these, and takes the place of the instruction. */
-	val sign: String?
-		get() = if (warning != null) null else if (stall.isStalling) "STALL" else alert?.text
+	/** The red sign under the instruction. A [warning] is above that, and takes the place of the instruction. */
+	val sign: String? get() = if (warning != null) null else alert?.text
 
 	/** The name of the mode, in parentheses while it cannot do its thing: an [alert], or gaining height before going fast. */
 	val modeName: String
@@ -257,7 +255,6 @@ object ElytraHud {
 			guide.start()
 			tops.start(player.y)
 			terrain.reset()
-			stall.reset()
 			switchOnRelease = false
 			isShown = false
 			glidingTicks = 0
@@ -295,10 +292,8 @@ object ElytraHud {
 		// Also in the other modes, so that it knows where the player is when it is switched on.
 		val room = player.y - max(ground ?: player.level().minY.toDouble(), groundAhead(player))
 		guide.update(speed, player.deltaMovement.y * TICKS_PER_SECOND, room, pace)
-		if (terrainSign) terrain.update(flight(player)) else terrain.reset()
+		terrain.update(flight(player), crash = terrainSign, stall = stallSign)
 		if (warning != null) guide.pullUp()
-		if (stallSign) stall.update(player.xRot, player.deltaMovement.horizontalDistance() * TICKS_PER_SECOND, player.deltaMovement.y * TICKS_PER_SECOND, height)
-		else stall.reset()
 		val wanted = range ?: return
 		lastFrom = from
 		lastTo = to
@@ -376,14 +371,14 @@ object ElytraHud {
 
 		val plate = instructionPart.place(screenWidth, screenHeight)
 		var below = plate.top()
-		val warning = warning
 		val clear = Mth.lerp(partialTick.toDouble(), lastClarity, clarity)
 		// Fainter than this the game draws text as if it were solid.
+		val warning = if (clear < FAINTEST) null else warning
 		val instruction = if (clear < FAINTEST) null else instruction(pitch)
 		if (warning != null) {
 			// In every mode, also the one without instructions.
-			below = plate(graphics, font, warning.text, middle(plate), plate.top(), Colors.RED_DARK, Colors.RED) + 4
-			range?.let { drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to), pitch in it) }
+			below = plate(graphics, font, warning.text, middle(plate), plate.top(), Colors.RED_DARK, Colors.RED, visible = clear) + 4
+			range?.let { drawRibbon(graphics, font, angles.left() + POINTER, angles.top() + radius, pitch, Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to), pitch in it, clear) }
 		} else if (instruction != null) {
 			val shown = Mth.lerp(partialTick, lastFrom, from)..Mth.lerp(partialTick, lastTo, to)
 			val inside = pitch in shown
@@ -638,13 +633,13 @@ object ElytraHud {
 	private const val SLOW_GLIDE = 15.0
 
 	/** In blocks above the ground: from where to where the instruction fades until it is gone. Then how much that changes in one tick at most. */
-	private const val CLEAR_ABOVE = 10.0
-	private const val GONE_BELOW = 5.0
+	private const val CLEAR_ABOVE = 20.0
+	private const val GONE_BELOW = 15.0
 	private const val CLARITY_STEP = 0.1
 
 	/** In blocks per second: up to the first it fades fully close to the ground, and from the second on not at all. Well below the 34 of a firework, or it would come and go when flying over trees with those. */
-	private const val FAINT_SPEED = 20.0
-	private const val CLEAR_SPEED = 25.0
+	private const val FAINT_SPEED = 19.0
+	private const val CLEAR_SPEED = 24.0
 	private const val FAINTEST = 0.05
 
 	/** Between the two columns of numbers. */

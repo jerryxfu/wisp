@@ -17,6 +17,7 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.MutableComponent
+import net.minecraft.network.chat.Style
 import net.minecraft.util.Util
 import java.time.Duration
 import kotlin.math.abs
@@ -52,6 +53,9 @@ internal fun Font.fitEnd(text: String, room: Int): String = if (width(text) <= r
 /** The text, or as much of it as fits. */
 internal fun Font.fit(text: String, room: Int): String = if (width(text) <= room) text else plainSubstrByWidth(text, room - width("…")) + "…"
 
+/** The text in lines of at most [width] pixels. */
+internal fun Font.lines(text: String, width: Int): List<String> = splitter.splitLines(text, width, Style.EMPTY).map { it.getString(Int.MAX_VALUE) }
+
 /**
  * Text that opens something, underlined under the mouse. A button does something right here, and this
  * goes somewhere, so they should not look alike.
@@ -61,7 +65,7 @@ internal class LinkButton(label: String, private val action: () -> Unit) :
 
 	override fun onPress(input: InputWithModifiers) = action()
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		val font = Minecraft.getInstance().font
 		val top = y + (height - 7) / 2
 		graphics.text(font, "${message.string} >", x, top, Colors.MAIN)
@@ -86,7 +90,7 @@ internal class FoldButton(private val isOpen: () -> Boolean, private val action:
 
 	override fun onPress(input: InputWithModifiers) = action()
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		if (isLit) graphics.fill(x, y, right, bottom, Colors.HOVER)
 		val color = if (isLit) Colors.MAIN else Colors.TEXT_MUTED
 		val left = x + ARROW_LEFT
@@ -115,7 +119,7 @@ internal open class FlatButton(label: String, width: Int, height: Int = CONTROL_
 
 	override fun onPress(input: InputWithModifiers) = action()
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		graphics.fill(x + 1, y + 1, right - 1, bottom - 1, if (isLit) Colors.MAIN_DARK else Colors.CONTROL)
 		graphics.outline(x, y, width, height, if (isLit) Colors.MAIN else Colors.CONTROL_BORDER)
 		drawLabel(graphics, Colors.TEXT)
@@ -146,9 +150,9 @@ internal class ResetButton(private val label: String, explanation: String, priva
 		} else askedAt = Util.getMillis()
 	}
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		message = Component.literal(if (isAsking) "Are you sure?" else label)
-		super.extractContents(graphics, mouseX, mouseY, a)
+		super.extractContents(graphics)
 		if (isAsking) graphics.outline(x, y, width, height, Colors.RED)
 	}
 
@@ -162,9 +166,9 @@ internal class ResetButton(private val label: String, explanation: String, priva
 internal class ChoiceButton(private val option: Option.Choice) :
 	FlatButton("", CONTROL_WIDTH, action = { option.set((option.get() + 1) % option.labels.size) }) {
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		message = Component.literal(option.labels[option.get()])
-		super.extractContents(graphics, mouseX, mouseY, a)
+		super.extractContents(graphics)
 	}
 
 	override fun createNarrationMessage(): MutableComponent =
@@ -184,7 +188,7 @@ internal class SwitchButton(private val option: Option.Switch, private val allow
 
 	override fun onPress(input: InputWithModifiers) = option.set(!option.get())
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		val on = option.get()
 		val track = if (!on) Colors.GRAY_DARK else if (allowed()) Colors.MAIN else Colors.MAIN_DARK
 		graphics.outline(x, y, width, height, if (isLit) Colors.TEXT else Colors.CONTROL_BORDER)
@@ -205,7 +209,7 @@ internal class PageButton(label: String, private val count: () -> String, privat
 
 	override fun onPress(input: InputWithModifiers) = open()
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		if (isOpen()) graphics.fill(x, y, right, bottom, Colors.SELECTED)
 		else if (isLit) graphics.fill(x, y, right, bottom, Colors.HOVER)
 		if (isLit && !isHovered()) graphics.outline(x, y, width, height, Colors.MAIN)
@@ -231,7 +235,7 @@ internal class ModeButton(private val mode: MasterSwitch.Mode, width: Int) :
 		MasterSwitch.mode = mode
 	}
 
-	override fun extractContents(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractContents(graphics: GuiGraphicsExtractor) {
 		val chosen = MasterSwitch.mode == mode
 		graphics.fill(x, y, right, bottom, if (chosen) Colors.MAIN else if (isLit) Colors.MAIN_DARK else Colors.CONTROL)
 		drawLabel(graphics, if (chosen) Colors.TEXT_ON_MAIN else Colors.TEXT)
@@ -249,7 +253,7 @@ internal class Swatch(private val color: () -> Int) : AbstractWidget(0, 0, CONTR
 		active = false
 	}
 
-	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
 		graphics.fill(x, y, right, bottom, color())
 		graphics.outline(x, y, width, height, Colors.CONTROL_BORDER)
 	}
@@ -267,7 +271,7 @@ internal class OptionSlider(private val option: Option.Slider, width: Int = CONT
 		updateMessage()
 	}
 
-	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
 		// Something else changed it.
 		if (option.get() != shown) {
 			shown = option.get()
@@ -328,10 +332,10 @@ internal class StepSlider(private val option: Option.Steps, private val isChosen
 		return true
 	}
 
-	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
 		val font = Minecraft.getInstance().font
 		val chosen = isChosen()
-		val lit = isHoveredOrFocused
+		val lit = isHovered() || isFocused
 		graphics.text(font, option.start, x, y + 24, Colors.TEXT_MUTED)
 		graphics.text(font, option.end, first + LENGTH + EDGE + 2 - font.width(option.end), y + 24, Colors.TEXT_MUTED)
 		val name = option.stepName()
@@ -364,12 +368,24 @@ internal class StepSlider(private val option: Option.Steps, private val isChosen
 }
 
 /**
+ * A text box that can be typed in as soon as it is chosen. When the arrow keys got there, the game's own first wants Enter, and
+ * here Enter applies what is typed.
+ */
+internal open class TextBox(width: Int, name: String, before: EditBox? = null) :
+	EditBox(Minecraft.getInstance().font, 0, 0, width, CONTROL_HEIGHT, before, Component.literal(name)) {
+
+	override fun setFocused(focused: Boolean) {
+		super.setFocused(focused)
+		setCanChangeValue(true)
+	}
+}
+
+/**
  * Edits an [Option.Line]. The text is applied on Enter or when the field is left, never while typing:
  * a half-typed packet name matches far more packets than the finished one. It is orange until it is
  * applied, and red when it was refused.
  */
-internal class LineBox(private val option: Option.Line, width: Int) :
-	EditBox(Minecraft.getInstance().font, width, CONTROL_HEIGHT, Component.literal(option.name)) {
+internal class LineBox(private val option: Option.Line, width: Int) : TextBox(width, option.name) {
 
 	/** What the box held when it was last in step with the option. Only text typed since then is applied. */
 	private var applied = option.text
@@ -401,10 +417,10 @@ internal class LineBox(private val option: Option.Line, width: Int) :
 		value = applied
 	}
 
-	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractWidgetRenderState(graphics: GuiGraphicsExtractor) {
 		// Something else changed it. Not while typing, that would take the text away.
 		if (value == applied && option.text != applied) refresh()
-		super.extractWidgetRenderState(graphics, mouseX, mouseY, a)
+		super.extractWidgetRenderState(graphics)
 	}
 
 	override fun keyPressed(event: KeyEvent): Boolean {

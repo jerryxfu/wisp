@@ -7,7 +7,6 @@ import net.jerryxf.wisp.client.net.SavedPacket
 import net.jerryxf.wisp.client.net.Treatment
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
-import net.minecraft.network.chat.Style
 
 /** A group of packets: name, how many there are, and for how many something was chosen. */
 internal class PacketGroupRow(private val group: PacketGroup, context: RowContext) :
@@ -55,11 +54,11 @@ internal class PacketRow private constructor(
 	override val shade get() = Shade.LIGHT
 	private val delayed get() = kind.treatment == Treatment.DELAY
 
-	private fun lines(text: String, width: Int): List<String> = font.splitter.splitLines(text, width - INDENT - 12, Style.EMPTY).map { it.string }
+	private fun lines(text: String, width: Int): List<String> = font.lines(text, width - INDENT - 12)
 
 	override fun apply() = controls.apply()
 
-	override fun extractContent(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, hovered: Boolean, a: Float) {
+	override fun extractContent(graphics: GuiGraphicsExtractor, hovered: Boolean) {
 		graphics.fill(x, y, x + width, y + height, Colors.UNFOLDED)
 		val left = contentX + 4 + INDENT
 		val right = contentRight - 4
@@ -85,8 +84,8 @@ internal class PacketRow private constructor(
 		PacketControls.place(controls.buttons, right - controlsWidth, top)
 		actions.setPosition(right - actions.width, top)
 		PacketControls.place(controls.time, right - PacketControls.width(controls.time, GAP), top + CONTROL_HEIGHT + 3, GAP)
-		for (widget in controls.time) widget.visible = delayed
-		for (widget in children()) widget.extractRenderState(graphics, mouseX, mouseY, a)
+		for (widget in controls.time) widget.isVisible = delayed
+		for (widget in children()) widget.extractRenderState(graphics)
 	}
 
 	override fun extractText(graphics: GuiGraphicsExtractor, left: Int, right: Int) {}

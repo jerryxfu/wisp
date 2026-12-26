@@ -13,10 +13,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 class GuardedElement(private val name: String, private val draw: (GuiGraphicsExtractor, DeltaTracker) -> Unit) : HudElement {
 	private var failed = false
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, delta: DeltaTracker) {
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
 		if (failed) return
 		try {
-			draw(graphics, delta)
+			draw(graphics, graphics.deltaTracker())
 		} catch (e: Exception) {
 			failed = true
 			failures += name

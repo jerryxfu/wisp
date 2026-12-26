@@ -30,7 +30,6 @@ import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.navigation.ScreenRectangle
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.Style
 import kotlin.math.min
 
 /**
@@ -143,7 +142,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			.setPosition(left + 46, 5)
 		// In a small window there is less room beside the two buttons.
 		val searchWidth = min(120, right - (foldButton.right + 4 + resetButton.width + 4))
-		search = EditBox(font, right - searchWidth, contentTop, searchWidth, CONTROL_HEIGHT, search, Component.literal("Search")).also {
+		search = TextBox(searchWidth, "Search", search).also {
+			it.setPosition(right - searchWidth, contentTop)
 			it.setHint(Component.literal("Search").withStyle(EditBox.SEARCH_HINT_STYLE))
 			it.setResponder { typed ->
 				words = SearchWords(typed)
@@ -319,8 +319,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		}
 		val listTop = contentTop + (CONTROL_HEIGHT + 4) * (if (page == Page.PACKETS) 3 else 1) + 2
 		list.updateSizeAndPosition(list.width, height - listTop - 8, list.x, listTop)
-		tabs.forEach { it.visible = page == Page.PACKETS }
-		allDelays.forEach { it.slider?.visible = page == Page.PACKETS }
+		tabs.forEach { it.isVisible = page == Page.PACKETS }
+		allDelays.forEach { it.slider?.isVisible = page == Page.PACKETS }
 		ServerHealth.onPage = page == Page.SERVER
 		for (section in shown) section.head.updateFoldButton()
 		list.show(
@@ -334,10 +334,10 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 				else -> shown.flatMap(::rowsOf)
 			}.ifEmpty { listOf(NoteRow(noMatch(), list.rowWidth)) }
 		)
-		foldButton.visible = page != Page.SERVER && page != Page.CLIENT
+		foldButton.isVisible = page != Page.SERVER && page != Page.CLIENT
 		// The server page only has the safelist, and that is not a setting.
-		resetButton.visible = page != Page.SERVER
-		resetButton.setPosition(if (foldButton.visible) foldButton.right + 4 else foldButton.x, contentTop)
+		resetButton.isVisible = page != Page.SERVER
+		resetButton.setPosition(if (foldButton.isVisible) foldButton.right + 4 else foldButton.x, contentTop)
 		foldButton.message = Component.literal(if (anyUnfolded) "Collapse all" else "Expand all")
 		updateListServer()
 	}
@@ -440,7 +440,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 	}
 
 	private fun updateListServer() {
-		listServer.visible = ServerAccess.place == Place.LISTED || ServerAccess.place == Place.UNLISTED
+		listServer.isVisible = ServerAccess.place == Place.LISTED || ServerAccess.place == Place.UNLISTED
 		listServer.message = Component.literal(if (ServerAccess.place == Place.LISTED) "Remove from safelist" else "Add to safelist")
 		// Only as wide as its text, or it makes one big block with the choices above it.
 		listServer.width = font.width(listServer.message) - 1 + 14
@@ -460,7 +460,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		if (page == Page.SERVER && (place != ServerAccess.place || plugins != pluginsHere())) refresh()
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
 		graphics.pose().pushMatrix()
 		graphics.pose().translate(left.toFloat(), 7f)
 		graphics.pose().scale(1.5f, 1.5f)
@@ -481,7 +481,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 			graphics.pose().popMatrix()
 		}
 		if (page == Page.PACKETS) extractPacketState(graphics)
-		super.extractRenderState(graphics, mouseX, mouseY, a)
+		super.extractRenderState(graphics)
 	}
 
 	private fun extractBanner(graphics: GuiGraphicsExtractor) {
@@ -509,8 +509,8 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		graphics.fill(modes.left(), modes.top(), modes.right(), modes.bottom(), Colors.CONTROL_BORDER)
 		val room = modes.left() - left - 16
 		graphics.text(font, font.plainSubstrByWidth(place, room), left + 8, BANNER_TOP + 8, Colors.TEXT)
-		font.splitter.splitLines(detail, room, Style.EMPTY).take(2).forEachIndexed { index, line ->
-			graphics.text(font, line.string, left + 8, BANNER_TOP + 21 + index * 10, Colors.TEXT_MUTED)
+		font.lines(detail, room).take(2).forEachIndexed { index, line ->
+			graphics.text(font, line, left + 8, BANNER_TOP + 21 + index * 10, Colors.TEXT_MUTED)
 		}
 	}
 

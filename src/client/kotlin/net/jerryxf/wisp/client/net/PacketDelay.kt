@@ -4,8 +4,8 @@ import io.netty.channel.ChannelFutureListener
 import net.jerryxf.wisp.Wisp
 import net.minecraft.client.Minecraft
 import net.minecraft.network.Connection
-import net.minecraft.network.PacketListener
 import net.minecraft.network.protocol.Packet
+import net.minecraft.network.protocol.common.ClientCommonPacketListener
 import java.util.concurrent.RejectedExecutionException
 import kotlin.math.max
 
@@ -204,10 +204,10 @@ object PacketDelay {
 	 * queue of the client thread, which also gives it vanilla's error handling.
 	 */
 	internal fun handle(connection: Connection, packet: Packet<*>) {
-		val listener = connection.packetListener ?: return
+		val listener = connection.packetListener as? ClientCommonPacketListener ?: return
 		try {
 			@Suppress("UNCHECKED_CAST")
-			Minecraft.getInstance().packetProcessor().scheduleIfPossible(listener, packet as Packet<PacketListener>)
+			Minecraft.getInstance().packetProcessor().scheduleIfPossible(listener, packet as Packet<ClientCommonPacketListener>)
 		} catch (_: RejectedExecutionException) {
 			// The game is shutting down.
 		}

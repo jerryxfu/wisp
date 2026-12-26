@@ -107,15 +107,15 @@ class LayoutScreen(private val parent: Screen?) : Screen(Component.literal("Wisp
 	}
 
 	/** Nothing over the world, to see how it will look. */
-	override fun extractBackground(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
-		if (minecraft.level == null) super.extractBackground(graphics, mouseX, mouseY, a)
+	override fun extractBackground(graphics: GuiGraphicsExtractor) {
+		if (minecraft.level == null) super.extractBackground(graphics)
 	}
 
-	override fun extractRenderState(graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int, a: Float) {
+	override fun extractRenderState(graphics: GuiGraphicsExtractor) {
 		guideX?.let { graphics.fill(it, 0, it + 1, height, Colors.SELECTED) }
 		guideY?.let { graphics.fill(0, it, width, it + 1, Colors.SELECTED) }
 
-		val pointed = if (grip != null) chosen else partAt(mouseX.toDouble(), mouseY.toDouble())
+		val pointed = if (grip != null) chosen else partAt(graphics.mouseX().toDouble(), graphics.mouseY().toDouble())
 		for (part in parts) {
 			val place = part.place()
 			val lit = part == pointed || part == chosen
@@ -131,7 +131,7 @@ class LayoutScreen(private val parent: Screen?) : Screen(Component.literal("Wisp
 		graphics.fill(width / 2 - half, height - 52, width / 2 + half, height - 27, Colors.CONTROL)
 		graphics.centeredText(font, help, width / 2, height - 49, Colors.TEXT)
 		if (parts.isNotEmpty()) graphics.centeredText(font, "Hold Shift to move freely.", width / 2, height - 38, Colors.TEXT)
-		super.extractRenderState(graphics, mouseX, mouseY, a)
+		super.extractRenderState(graphics)
 	}
 
 	/** Above the part, or under it at the top of the screen. */

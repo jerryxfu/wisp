@@ -16,7 +16,7 @@ internal fun isSelected(name: String): Boolean = System.getProperty("wisp.only")
 /** Moves the mouse to the widget with this text and clicks it. [index] picks one when several share the text. */
 internal fun ClientGameTestContext.click(text: String, index: Int = 0) {
 	val (x, y) = fromClient { client ->
-		val widget = client.gui.screen()!!.children().flatMap(::widgets).filter { it.visible && it.message.string == text }.getOrNull(index)
+		val widget = client.gui.screen()!!.children().flatMap(::widgets).filter { it.isVisible && it.message.string == text }.getOrNull(index)
 			?: error("no widget \"$text\" #$index on ${client.gui.screen()}")
 		val scale = client.window.screenWidth.toDouble() / client.window.guiScaledWidth
 		(widget.x + widget.width / 2) * scale to (widget.y + widget.height / 2) * scale
@@ -28,7 +28,7 @@ internal fun ClientGameTestContext.click(text: String, index: Int = 0) {
 
 /** How many visible widgets have this text. */
 internal fun ClientGameTestContext.count(text: String): Int =
-	fromClient { client -> client.gui.screen()!!.children().flatMap(::widgets).count { it.visible && it.message.string == text } }
+	fromClient { client -> client.gui.screen()!!.children().flatMap(::widgets).count { it.isVisible && it.message.string == text } }
 
 private fun widgets(element: GuiEventListener): List<AbstractWidget> =
 	listOfNotNull(element as? AbstractWidget) + (element as? ContainerEventHandler)?.children().orEmpty().flatMap(::widgets)

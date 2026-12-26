@@ -10,7 +10,7 @@ import net.jerryxf.wisp.client.flight.ElytraGuide.Instruction
 import net.jerryxf.wisp.client.flight.ElytraHud
 import net.jerryxf.wisp.client.flight.ElytraHud.Mode
 import net.jerryxf.wisp.client.flight.PathMarker
-import net.jerryxf.wisp.client.flight.TerrainWarning
+import net.jerryxf.wisp.client.flight.TerrainWarning.Kind
 import net.jerryxf.wisp.client.flight.Tops
 import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.settings.MasterSwitch
@@ -251,14 +251,52 @@ class ElytraGameTest : FabricClientGameTest {
 			context.takeOff(server, height = 150)
 			context.look(45f)
 			context.waitFor({ it.player!!.deltaMovement.length() > 1.7 }, 200)
-			context.look(-50f)
+			context.look(-65f)
 			context.waitTicks(20)
-			check(ElytraHud.sign == null) { "pulling up fast is not a stall yet: ${ElytraHud.sign}" }
-			context.waitFor({ ElytraHud.sign == "STALL" }, 100)
+			check(ElytraHud.warning == null) { "pulling up fast is not a stall yet: ${ElytraHud.warning}" }
+			context.waitFor({ ElytraHud.warning == Kind.STALL }, 100)
 			check(context.fromClient { it.player!!.deltaMovement.y } > -0.1) { "the stall alert came after the fall began" }
 			context.liveScreenshot("wisp-elytra-stall")
-			context.look(35f)
-			context.waitFor({ ElytraHud.sign != "STALL" }, 20)
+			context.followToSafety(from = -65f)
+			// Then on with what the display says, which should not end in the next one. See fly.
+			context.fromClient { pitch = it.player!!.xRot }
+			repeat(400) { context.fly() }
+
+			// --- falling while looking up: nearly level is the way out, not up ----------------------
+			for ((pitch, early) in listOf(-90f to false, -60f to false, -90f to true, -60f to true)) {
+				context.land(server, ground)
+				// Without the early warning it is only for the ground that is coming.
+				context.onClient { ElytraHud.stallSign = early }
+				context.takeOff(server, height = 100)
+				context.look(pitch)
+				context.waitFor({ ElytraHud.warning != null }, 200)
+				check(ElytraHud.warning == Kind.STALL) { "looking $pitch and falling, it says ${ElytraHud.warning}" }
+				if (pitch == -90f && !early) context.liveScreenshot("wisp-elytra-stall-low")
+				context.waitTicks(8)
+				check(context.followToSafety(from = pitch) == setOf(Kind.STALL)) { "the sign changed on the way" }
+			}
+			context.onClient { ElytraHud.stallSign = true }
+			// Someone who does nothing sees it until the ground, and someone who lands softly with the nose up never does.
+			context.land(server, ground)
+			context.takeOff(server, height = 60)
+			context.look(-75f)
+			context.waitFor({ ElytraHud.warning != null }, 200)
+			while (context.fromClient { it.player!!.isFallFlying && it.player!!.y - ground > 2 }) {
+				check(ElytraHud.warning == Kind.STALL) { "the sign went away before the ground: ${ElytraHud.warning}" }
+				context.waitTick()
+			}
+			context.land(server, ground)
+			for ((from, up) in listOf(3 to -50f, 12 to -25f)) {
+				context.land(server, ground)
+				context.takeOff(server, height = 20)
+				context.look(5f)
+				context.waitFor({ it.player!!.y - ground < from }, 400)
+				context.look(up)
+				while (context.fromClient { it.player!!.isFallFlying }) {
+					check(ElytraHud.warning == null) { "a soft landing set off ${ElytraHud.warning}" }
+					context.waitTick()
+				}
+			}
 
 			// --- a crash that is coming: into the ground, and into a wall too high to get over ------
 			context.land(server, ground)
@@ -266,7 +304,7 @@ class ElytraGameTest : FabricClientGameTest {
 			context.takeOff(server, height = 90)
 			context.look(75f)
 			context.waitFor({ ElytraHud.warning != null }, 200)
-			check(ElytraHud.warning == TerrainWarning.Kind.PULL_UP) { "expected to pull up, got ${ElytraHud.warning}" }
+			check(ElytraHud.warning == Kind.PULL_UP) { "expected to pull up, got ${ElytraHud.warning}" }
 			val low = context.fromClient { it.player!!.y - ground }
 			check(low > 8) { "the warning came $low blocks above the ground" }
 			context.liveScreenshot("wisp-elytra-pull-up")
@@ -280,14 +318,27 @@ class ElytraGameTest : FabricClientGameTest {
 			context.waitFor({ ElytraHud.warning == null }, 40)
 			context.land(server, ground)
 
+			// Much too late, and then too steep. It stays for as long as the fall goes on, whatever the angle.
+			context.takeOff(server, height = 90)
+			context.look(75f)
+			context.waitFor({ ElytraHud.warning != null }, 200)
+			context.waitTicks(14)
+			for (step in 1..14) {
+				context.look(75f - 10 * step)
+				context.waitTick()
+				val (falling, low) = context.fromClient { (it.player!!.isFallFlying && it.player!!.deltaMovement.y < -0.8) to (it.player!!.y - ground < 4) }
+				if (falling && low) check(ElytraHud.warning == Kind.PULL_UP) { "still falling at ${75 - 10 * step} degrees, it says ${ElytraHud.warning}" }
+			}
+			context.land(server, ground)
+
 			server.runCommand("execute as @p at @s run fill ~-30 ~ ~75 ~30 ~180 ~75 minecraft:stone")
-			context.waitTicks(10)
-			check(context.fromClient { it.level!!.getBlockState(it.player!!.blockPosition().offset(0, 100, 75)).`is`(Blocks.STONE) }) { "the wall is not there" }
+			// Until the client has it too.
+			context.waitFor({ it.level!!.getBlockState(it.player!!.blockPosition().offset(0, 100, 75)).`is`(Blocks.STONE) }, 200)
 			context.onClient { ElytraHud.mode = Mode.OFF }
 			context.takeOff(server, height = 60)
 			context.look(20f)
 			context.waitFor({ ElytraHud.warning != null }, 200)
-			check(ElytraHud.warning == TerrainWarning.Kind.TURN_AWAY) { "expected to turn away, got ${ElytraHud.warning}" }
+			check(ElytraHud.warning == Kind.TURN_AWAY) { "expected to turn away, got ${ElytraHud.warning}" }
 			context.waitTicks(5)
 			context.liveScreenshot("wisp-elytra-turn-away")
 			for (step in 1..18) {
@@ -466,6 +517,21 @@ class ElytraGameTest : FabricClientGameTest {
 		it.player!!.xRotO = pitch
 	}
 
+	/** Looks where the sign says until it is gone, and returns what it said. Nothing may hurt on the way. */
+	private fun ClientGameTestContext.followToSafety(from: Float): Set<Kind> {
+		val said = HashSet<Kind>()
+		var pitch = from
+		repeat(200) {
+			val kind = ElytraHud.warning ?: return said
+			said += kind
+			pitch += ((kind.range.start + kind.range.endInclusive) / 2 - pitch).coerceIn(-7f, 7f)
+			look(pitch)
+			waitTick()
+			check(fromClient { it.player!!.isFallFlying }) { "it hit the ground while doing what $kind says" }
+		}
+		error("still ${ElytraHud.warning} after 10 seconds")
+	}
+
 	/** Scrolls with Shift held, all in one go. */
 	private fun ClientGameTestContext.shiftScroll(vararg amounts: Double) {
 		input.holdKey(InputConstants.KEY_LSHIFT)
@@ -483,6 +549,7 @@ class ElytraGameTest : FabricClientGameTest {
 		onClient {
 			val player = it.player!!
 			check(player.isFallFlying) { "landed, after $tick ticks" }
+			check(ElytraHud.warning != Kind.STALL) { "following the display ends in a stall, looking ${player.xRot}" }
 			val range = ElytraHud.range!!
 			aims.addLast((range.start + range.endInclusive) / 2)
 			val goal = if (aims.size > 5) aims.removeFirst() else aims.first()

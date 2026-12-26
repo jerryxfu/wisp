@@ -6,7 +6,6 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents
 import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.hud.HudPart
-import net.minecraft.client.DeltaTracker
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -77,28 +76,18 @@ abstract class SidePanel<T>(
 		id, "$name panel", isOn,
 		size = { screenHeight -> width to height(screenHeight) },
 		home = home,
-		sample = { graphics, place -> draw(graphics, place, -1, -1, 0f) },
+		sample = { graphics, place -> graphics.extractWithoutMouse { draw(graphics, place) } },
 	)
 
 	private val guard = GuardedElement("$name panel") { graphics, _ ->
-		draw(graphics, part.place(graphics.guiWidth(), graphics.guiHeight()), mouseX, mouseY, partialTick)
+		draw(graphics, part.place(graphics.guiWidth(), graphics.guiHeight()))
 	}
-	private var mouseX = 0
-	private var mouseY = 0
-	private var partialTick = 0f
 
 	open fun register() = ScreenEvents.AFTER_INIT.register { _, screen, _, _ -> if (screen is AbstractContainerScreen<*>) attach(screen) }
 
 	private fun attach(screen: Screen) {
 		letGo()
-		ScreenEvents.afterForeground(screen).register { _, graphics, x, y, a ->
-			if (isShown) {
-				mouseX = x
-				mouseY = y
-				partialTick = a
-				guard.extractRenderState(graphics, DeltaTracker.ZERO)
-			}
-		}
+		ScreenEvents.afterForeground(screen).register { _, graphics -> if (isShown) guard.extractRenderState(graphics) }
 		ScreenEvents.remove(screen).register { letGo() }
 		// These return whether the screen gets it too.
 		ScreenMouseEvents.allowMouseClick(screen).register { _, event -> !(isShown && click(screen, event)) }
@@ -152,7 +141,7 @@ abstract class SidePanel<T>(
 		return HEAD + visible.sumOf(::height) + (if (visible.size < items.size) MORE else 0) + footHeight
 	}
 
-	private fun draw(graphics: GuiGraphicsExtractor, place: ScreenRectangle, mouseX: Int, mouseY: Int, a: Float) {
+	private fun draw(graphics: GuiGraphicsExtractor, place: ScreenRectangle) {
 		val font = minecraft.font
 		val shown = ArrayList<AbstractWidget>()
 		val left = place.left() + EDGE + PAD
@@ -184,7 +173,7 @@ abstract class SidePanel<T>(
 			}
 		}
 		widgets = shown
-		for (widget in shown) widget.extractRenderState(graphics, mouseX, mouseY, a)
+		for (widget in shown) widget.extractRenderState(graphics)
 	}
 
 	// ---- mouse and keyboard ------------------------------------------------------------------
