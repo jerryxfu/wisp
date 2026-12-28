@@ -8,6 +8,8 @@ For Minecraft 26.4 on Fabric. Your settings stay.
   It has its own switch in the menu, and `/wisp storage` in chat. Like ESP, on Auto it only runs in singleplayer and on servers on your safelist.
 - **Notes** are new: write something down for the world or server you are in, also with your coordinates. There is a panel next to your inventory, and
   `/wisp note` in chat. A note can be pinned to the screen, marked in the world, or sent in the chat.
+- **Eye zoom** is new: hold `Z` to see an eye of ender pixel by pixel, as speedrunners do.
+- **Stronghold calculator** is new: press `F3` + `C` while you look at an eye, and click `[Calculate]` in the chat. Two eyes are nearly always enough.
 - **Block markers** that are far away no longer disappear in the fog.
 
 ## 1.2.0

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.renderpearl.api.GpuFormat
 import com.mojang.renderpearl.api.textures.FilterMode
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry
 import net.jerryxf.wisp.Wisp
@@ -48,6 +49,10 @@ object EyeZoom {
 	/** How fast the mouse turns the view meanwhile, in percent. */
 	var mouseSpeed = 2
 
+	/** Where the line is, in pixels to the right of the crosshair. The arrow keys move it to the middle of the eye. */
+	var line = 0
+		private set
+
 	/** The tall picture, only there while it is used. */
 	@JvmStatic
 	var target: RenderTarget? = null
@@ -59,8 +64,20 @@ object EyeZoom {
 	/** How many degrees sideways one pixel in the middle is. */
 	val degreesPerPixel: Double get() = Math.toDegrees(atan(tan(Math.toRadians(FOV / 2.0)) / ((target?.height ?: TALLEST) / 2.0)))
 
+	private val leftKey = KeyMapping("key.wisp.eye_line_left", InputConstants.KEY_LEFT, MenuAccess.category)
+	private val rightKey = KeyMapping("key.wisp.eye_line_right", InputConstants.KEY_RIGHT, MenuAccess.category)
+
 	fun register() {
-		KeyMappingHelper.registerKeyMapping(key)
+		for (one in listOf(key, leftKey, rightKey)) KeyMappingHelper.registerKeyMapping(one)
+		ClientTickEvents.END_CLIENT_TICK.register {
+			var moved = 0
+			while (leftKey.consumeClick()) moved--
+			while (rightKey.consumeClick()) moved++
+			if (moved != 0 && isActive) {
+				line = (line + moved).coerceIn(-PIXELS / 2, PIXELS / 2)
+				EyeThrows.onCorrected(line)
+			}
+		}
 		// Below the rest of the display, which stays readable.
 		HudElementRegistry.addFirst(Wisp.id("eye_zoom"), GuardedElement(NAME) { graphics, _ -> draw(graphics) })
 	}
@@ -73,6 +90,8 @@ object EyeZoom {
 			minecraft.options.cameraType.isFirstPerson && !minecraft.gui.hud.isHidden && NAME !in GuardedElement.failures
 		if (wanted == isActive) return
 		if (wanted) {
+			line = 0
+			EyeThrows.onZoom()
 			val height = min(TALLEST, RenderSystem.getDevice().deviceInfo.limits().maxTextureSize())
 			target = TextureTarget("Wisp eye zoom", WIDTH, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT)
 		} else {
@@ -113,7 +132,12 @@ object EyeZoom {
 			val text = number.toString()
 			if (font.width(text) <= cell) graphics.text(font, text, x + (cell - font.width(text) + 1) / 2, height / 2 - 4, Colors.TEXT_ON_MAIN, false)
 		}
-		graphics.verticalLine(middle, top - 1, bottom, Colors.TEXT)
+		if (line != 0) graphics.verticalLine(middle, top - 1, bottom, Colors.GRAY)
+		graphics.verticalLine(middle + line * cell, top - 1, bottom, Colors.TEXT)
+		if (!EyeThrows.enabled) return
+		val moved = if (line == 0) "" else ", line ${abs(line)} to the ${if (line < 0) "left" else "right"}"
+		val status = if (EyeThrows.isMeasured) "Eye ${EyeThrows.count} measured$moved" else "F3 + C measures$moved"
+		graphics.text(font, status, left, top - 12, if (EyeThrows.isMeasured) Colors.GREEN else Colors.TEXT)
 	}
 
 	private const val BACKGROUND = 0xFF1B2A3A.toInt()

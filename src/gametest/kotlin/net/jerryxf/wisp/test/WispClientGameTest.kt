@@ -192,8 +192,9 @@ class WispClientGameTest : FabricClientGameTest {
 
 		// Text is applied on Enter, not while typing.
 		context.input.setCursorPos(427.0, 400.0) // over the list
-		context.input.scroll(-20.0)
+		context.input.scroll(-5.0) // not to the end, where the features after this one are
 		context.waitTicks(2)
+		context.liveScreenshot("wisp-menu-recorder")
 		context.click("Only record these")
 		context.input.typeChars("Set_Time, sound")
 		context.waitTick()

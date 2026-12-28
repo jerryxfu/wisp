@@ -5,9 +5,7 @@ import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.menu.Colors
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
-import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.HoverEvent
 
 /**
  * Keeps chat messages from being sent by accident. Instead they show in your own chat, with a link that
@@ -35,11 +33,7 @@ object ChatLock {
 		val number = ++lastNumber
 		kept[number] = message
 		if (kept.size > MAX_KEPT) kept.remove(kept.keys.first())
-		val link = Component.literal("[Send it]").withStyle { style ->
-			style.withColor(Colors.MAIN and 0xFFFFFF).withUnderlined(true)
-				.withClickEvent(ClickEvent.RunCommand("/wisp chatlock send $number"))
-				.withHoverEvent(HoverEvent.ShowText(Component.literal("Sends this message to everyone.")))
-		}
+		val link = link("Send it", "chatlock send $number", "Sends this message to everyone.")
 		// The link comes first, where it stays in the same place however long the message is.
 		Minecraft.getInstance().player?.sendSystemMessage(
 			Component.empty().append(link).append(Component.literal(" Not sent: ").withColor(Colors.ORANGE and 0xFFFFFF)).append(message)

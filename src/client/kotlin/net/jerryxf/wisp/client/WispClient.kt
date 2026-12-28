@@ -30,6 +30,7 @@ import net.jerryxf.wisp.client.render.WorldRender
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.SettingsFile
+import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
 import org.spongepowered.asm.mixin.MixinEnvironment
 
@@ -62,6 +63,7 @@ object WispClient : ClientModInitializer {
 			ChatLock.onLeaveWorld()
 			BlockMarks.clear()
 			StorageEsp.onLeaveWorld()
+			EyeThrows.onLeaveWorld()
 			MasterSwitch.onLeaveWorld()
 		}
 
@@ -73,6 +75,7 @@ object WispClient : ClientModInitializer {
 		NotesPanel.register()
 		PinnedNotes.register()
 		EyeZoom.register()
+		EyeThrows.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		CrashProtection.register()

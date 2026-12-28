@@ -49,6 +49,10 @@
 			{
 				"value": "net.jerryxf.wisp.test.SpeedrunGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.StrongholdGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

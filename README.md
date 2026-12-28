@@ -121,6 +121,25 @@ Your own notes, separate for every world and server. The panel next to your inve
 
 They are in `config/wisp-notes.json`.
 
+## Speedrun
+
+Tools to find the stronghold the way speedrunners do. You throw and measure the eyes, and Wisp does the maths.
+
+1. Stand still and throw an eye of ender.
+2. Aim at it and hold `Z`. The game is squeezed into the middle of the screen, and its center is enlarged on the left with the pixels numbered.
+   The mouse is slow meanwhile, which `Mouse speed while zooming` changes.
+3. The middle of the eye is the left edge of its dark slit. Press the left and right arrow keys until the line is on it.
+4. Press `F3` + `C`. The arrow keys still correct it until you let go of `Z`.
+5. Click `[Calculate]` in the chat.
+
+One eye gives a few places with how likely each is. Walk 200 blocks to the side and throw another, and it is nearly always one. The places have links to mark
+them in the world, to save them in your [notes](#notes) and to send them in the chat. In the Nether, `[Mark]` shows where to build the portal.
+
+`F3` + `C` also works without the zoom, but that is far less exact. A friend can throw the second eye: they press `F3` + `C` and send you what it
+copied, you copy that, and click `[Add friend's throw]`. It does not work on servers that hide the coordinates.
+
+The keys are under Controls. The game's `F3` + `C` still copies your location as always.
+
 ## Chat lock
 
 With it on, a chat message is not sent. It shows in your own chat as `Not sent`, with `[Send it]` in front to send it after all.
@@ -311,6 +330,8 @@ value it says what changed, such as `ESP: true -> false`.
 | `/wisp notes` | The notes of this world, with their numbers |
 | `/wisp notes mark\|send\|pin\|delete <number>` | The same as the buttons on the panel. `delete` does not ask |
 | `/wisp notes true\|false` | Notes on or off |
+| `/wisp eye` | The eyes you measured, with the links |
+| `/wisp eye calculate\|undo\|clear\|paste` | The same as the links. `paste` is for a friend's throw |
 | `/wisp chatlock [true\|false]` | Chat lock |
 | `/wisp packets` | What you chose for packets, how many are held, and the recorder |
 | `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
@@ -341,6 +362,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../notes` | `Notes` (what was noted, per world, and its file), `PinnedNotes` (what is on the screen) |
+| `src/client/kotlin/.../speedrun` | `EyeZoom` (the tall picture and the line), `EyeThrows` (what was measured, and the chat), `StrongholdFinder` (the maths) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
@@ -348,7 +370,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
 | `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel`, `ProtectionPanel` and `NotesPanel`, the panels in the inventory |
-| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `IrisShadowMixin` (which ones have a shadow with Iris), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel) |
+| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `IrisShadowMixin` (which ones have a shadow with Iris), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel, and the slow mouse of the eye zoom), `GameRendererMixin` and `CameraMixin` (the tall picture of the eye zoom), `KeyboardHandlerMixin` (F3 + C) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
 To add something to the display, draw it through a `GuardedElement`, and give it a `HudPart` in `HudLayout` to make it movable.

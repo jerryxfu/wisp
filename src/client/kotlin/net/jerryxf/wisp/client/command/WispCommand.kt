@@ -39,6 +39,7 @@ import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.ServerAccess.Place
+import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.chat.Component
@@ -81,6 +82,7 @@ object WispCommand {
 					.then(mark())
 					.then(note())
 					.then(notes())
+					.then(eye())
 					.then(chatLock())
 					.then(elytra())
 					.then(server())
@@ -174,6 +176,29 @@ object WispCommand {
 		if (notes.isEmpty()) return say(ctx, "No notes here yet. Add one with /wisp note <text>, or /wisp note here <text> for your coordinates.")
 		for ((index, note) in notes.withIndex()) say(ctx, "${index + 1}. ${note.line}${if (note.pinned) ", pinned" else ""}")
 		return notes.size
+	}
+
+	/** What the links of the stronghold calculator run. */
+	private fun eye(): Node {
+		fun simple(name: String, run: () -> Unit) = literal(name).executes {
+			run()
+			1
+		}
+		fun result(name: String, run: (Int) -> String?) = literal(name).then(argument("number", IntegerArgumentType.integer(1)).executes { ctx ->
+			run(IntegerArgumentType.getInteger(ctx, "number"))?.let { fail(ctx, it) } ?: 1
+		})
+		return literal("eye")
+			.executes {
+				EyeThrows.tellThrows()
+				1
+			}
+			.then(simple("calculate", EyeThrows::calculate))
+			.then(simple("undo", EyeThrows::undo))
+			.then(simple("clear", EyeThrows::clear))
+			.then(literal("paste").executes { ctx -> EyeThrows.paste()?.let { fail(ctx, it) } ?: 1 })
+			.then(result("mark", EyeThrows::mark))
+			.then(result("save", EyeThrows::save))
+			.then(result("send", EyeThrows::send))
 	}
 
 	/** `send` is what the link of a stopped message runs. */

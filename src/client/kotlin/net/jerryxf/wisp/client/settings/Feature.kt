@@ -22,6 +22,7 @@ import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.Esp
 import net.jerryxf.wisp.client.render.EspTarget
 import net.jerryxf.wisp.client.render.StorageEsp
+import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
 import kotlin.reflect.KMutableProperty0
 
@@ -288,13 +289,19 @@ object Features {
 		listOf(Option.Slider("mouse_speed", "Mouse speed while zooming", EyeZoom::mouseSpeed, 1..30, step = 1, unit = "%", limits = 1..100)),
 	)
 
+	val eyeThrows = Feature(
+		"stronghold", "Stronghold calculator", "Look at an eye of ender and press F3 + C. The chat then says where the stronghold is.",
+		needsPermission = false, EyeThrows::enabled,
+		listOf(Option.Switch("automatic", "Calculate after every eye, without a click", EyeThrows::automatic)),
+	)
+
 	/** How the menu groups them. */
 	val groups = listOf(
 		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks, notes),
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),
-		"Speedrun" to listOf(eyeZoom),
+		"Speedrun" to listOf(eyeZoom, eyeThrows),
 	)
 
 	val all = groups.flatMap { it.second }
