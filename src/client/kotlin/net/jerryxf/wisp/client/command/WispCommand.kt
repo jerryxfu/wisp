@@ -29,6 +29,9 @@ import net.jerryxf.wisp.client.net.Treatment
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
+import net.jerryxf.wisp.client.render.Esp
+import net.jerryxf.wisp.client.render.EspTarget
+import net.jerryxf.wisp.client.render.StorageEsp
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
@@ -71,7 +74,8 @@ object WispCommand {
 						1
 					})
 					.then(mode())
-					.then(esp())
+					.then(esp("esp", EntityEsp, EntityEsp.Target.entries, Features.entityBoxes))
+					.then(esp("storage", StorageEsp, StorageEsp.Target.entries, Features.storageBoxes))
 					.then(mark())
 					.then(chatLock())
 					.then(elytra())
@@ -91,19 +95,19 @@ object WispCommand {
 
 	// ---- rendering -------------------------------------------------------------------------
 
-	private fun esp(): Node {
-		val node = flag("esp", "ESP", EntityEsp::enabled, Features.entityBoxes)
-			.then(flag("tracers", "Tracers", EntityEsp::tracers).then(blocks("range", "Tracer range", EntityEsp::tracerRange)))
-			.then(flag("labels", "Labels", EntityEsp::labels))
-			.then(flag("through_walls", "Through walls", EntityEsp::throughWalls))
-			.then(blocks("range", "Box range", EntityEsp::range))
+	private fun <T> esp(command: String, esp: Esp<T>, all: List<T>, feature: Feature): Node where T : Enum<T>, T : EspTarget {
+		val node = flag(command, feature.shortName, esp::enabled, feature)
+			.then(flag("tracers", "Tracers", esp::tracers).then(blocks("range", "Tracer range", esp::tracerRange)))
+			.then(flag("labels", "Labels", esp::labels))
+			.then(flag("through_walls", "Through walls", esp::throughWalls))
+			.then(blocks("range", "Box range", esp::range))
 
 		// /wisp esp target players|hostile|... is about one category.
-		val target = literal("target").executes { say(it, "ESP shows: ${EntityEsp.targets.joinToString { t -> t.label }.ifEmpty { "nothing" }}") }
-		for (kind in EntityEsp.Target.entries) {
+		val target = literal("target").executes { say(it, "${feature.shortName} shows: ${esp.targets.joinToString { t -> t.label }.ifEmpty { "nothing" }}") }
+		for (kind in all) {
 			target.then(
-				literal(kind.key).executes { change(it, kind.label, { kind in EntityEsp.targets }) }.then(trueOrFalse { ctx, value ->
-					change(ctx, kind.label, { kind in EntityEsp.targets }) { if (value) EntityEsp.targets.add(kind) else EntityEsp.targets.remove(kind) }
+				literal(kind.key).executes { change(it, kind.label, { kind in esp.targets }) }.then(trueOrFalse { ctx, value ->
+					change(ctx, kind.label, { kind in esp.targets }) { if (value) esp.targets.add(kind) else esp.targets.remove(kind) }
 				})
 			)
 		}
@@ -111,7 +115,7 @@ object WispCommand {
 	}
 
 	private fun blocks(name: String, label: String, range: KMutableProperty0<Int>): Node =
-		number(name, "blocks", 1..EntityEsp.MAX_RANGE, label, range, { amount(it, "block") })
+		number(name, "blocks", 1..Esp.MAX_RANGE, label, range, { amount(it, "block") })
 
 	private fun mark(): Node = literal("mark")
 		.executes { ctx ->

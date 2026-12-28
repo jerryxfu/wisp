@@ -188,7 +188,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.input.setCursorPos(427.0, 400.0) // over the list
 		context.input.scroll(-20.0)
 		context.waitTicks(2)
-		context.click("Expand", index = 5)
+		context.click("Expand", index = 6)
 
 		// Text is applied on Enter, not while typing.
 		context.input.setCursorPos(427.0, 400.0) // over the list

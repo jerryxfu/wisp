@@ -18,6 +18,9 @@ import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
+import net.jerryxf.wisp.client.render.Esp
+import net.jerryxf.wisp.client.render.EspTarget
+import net.jerryxf.wisp.client.render.StorageEsp
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -197,25 +200,23 @@ object Features {
 		),
 	)
 
-	/** Per category a switch for its boxes, and behind it one for its tracers and one for its labels. */
-	private val espTargets = EntityEsp.Target.entries.map { target ->
-		target(target.key, target.label, target, EntityEsp.targets, more = listOf(
-			target("tracer_${target.key}", "${target.label} tracers", target, EntityEsp.tracerTargets),
-			// Named after what it shows too, for the search.
-			target("label_${target.key}", "${target.label} labels, name and distance", target, EntityEsp.labelTargets),
-		))
-	}
+	private val espTargets = espTargets(EntityEsp, EntityEsp.Target.entries)
 
 	val entityBoxes = Feature(
 		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around entities and lines to them.",
 		needsPermission = true, EntityEsp::enabled,
-		listOf(
-			Option.Switch("through_walls", "Through walls", EntityEsp::throughWalls),
-			Option.Slider("range", "Box range", EntityEsp::range, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
-			Option.Slider("tracer_range", "Tracer range", EntityEsp::tracerRange, 8..EntityEsp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..EntityEsp.MAX_RANGE),
-		) + espTargets,
+		espRanges(EntityEsp) + espTargets,
 		elsewhere = espTargets.flatMap { it.more },
 		shortName = "ESP",
+	)
+
+	private val storageTargets = espTargets(StorageEsp, StorageEsp.Target.entries)
+
+	val storageBoxes = Feature(
+		"storage_boxes", "Storage ESP", "Boxes around chests and other storage, and lines to them.",
+		needsPermission = true, StorageEsp::enabled,
+		espRanges(StorageEsp) + storageTargets,
+		elsewhere = storageTargets.flatMap { it.more },
 	)
 
 	val blockMarks = Feature(
@@ -271,7 +272,7 @@ object Features {
 
 	/** How the menu groups them. */
 	val groups = listOf(
-		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, blockMarks),
+		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks),
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),
@@ -284,7 +285,22 @@ object Features {
 
 	fun reset(options: List<Option>) = options.forEach { option -> defaults[option]?.let(option::read) }
 
-	private fun target(key: String, name: String, target: EntityEsp.Target, chosen: MutableSet<EntityEsp.Target>, more: List<Option.Switch> = emptyList()) = Option.Switch(
+	private fun espRanges(esp: Esp<*>) = listOf(
+		Option.Switch("through_walls", "Through walls", esp::throughWalls),
+		Option.Slider("range", "Box range", esp::range, 8..Esp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..Esp.MAX_RANGE),
+		Option.Slider("tracer_range", "Tracer range", esp::tracerRange, 8..Esp.MAX_RANGE, step = 8, unit = "blocks", limits = 1..Esp.MAX_RANGE),
+	)
+
+	/** Per category a switch for its boxes, and behind it one for its tracers and one for its labels. */
+	private fun <T> espTargets(esp: Esp<T>, all: List<T>) where T : Enum<T>, T : EspTarget = all.map { target ->
+		target(target.key, target.label, target, esp.targets, more = listOf(
+			target("tracer_${target.key}", "${target.label} tracers", target, esp.tracerTargets),
+			// Named after what it shows too, for the search.
+			target("label_${target.key}", "${target.label} labels, name and distance", target, esp.labelTargets),
+		))
+	}
+
+	private fun <T : EspTarget> target(key: String, name: String, target: T, chosen: MutableSet<T>, more: List<Option.Switch> = emptyList()) = Option.Switch(
 		key, name,
 		get = { target in chosen },
 		set = { if (it) chosen.add(target) else chosen.remove(target) },

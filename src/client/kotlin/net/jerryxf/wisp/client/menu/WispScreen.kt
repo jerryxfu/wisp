@@ -16,6 +16,7 @@ import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.net.SavedPacket
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.EntityEsp
+import net.jerryxf.wisp.client.render.StorageEsp
 import net.jerryxf.wisp.client.settings.Feature
 import net.jerryxf.wisp.client.settings.Features
 import net.jerryxf.wisp.client.settings.MasterSwitch
@@ -467,7 +468,7 @@ class WispScreen(private val parent: Screen?) : Screen(Component.literal("Wisp")
 		graphics.text(font, title, 0, 0, Colors.MAIN)
 		graphics.pose().popMatrix()
 
-		val now = "Boxes drawn: ${EntityEsp.lastDrawn}, packets held: ${PacketDelay.heldOutbound + PacketDelay.heldInbound}"
+		val now = "Boxes drawn: ${EntityEsp.lastDrawn + StorageEsp.lastDrawn}, packets held: ${PacketDelay.heldOutbound + PacketDelay.heldInbound}"
 		graphics.text(font, VERSIONS, right - font.width(VERSIONS), 5, Colors.TEXT_MUTED)
 		graphics.text(font, now, right - font.width(now), 15, Colors.TEXT_MUTED)
 

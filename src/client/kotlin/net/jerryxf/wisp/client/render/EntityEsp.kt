@@ -2,7 +2,6 @@ package net.jerryxf.wisp.client.render
 
 import net.jerryxf.wisp.client.menu.Colors
 import net.jerryxf.wisp.client.protect.CrashProtection
-import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.EntityType
@@ -28,19 +27,16 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.entity.vehicle.VehicleEntity
 import net.minecraft.world.phys.AABB
 import java.util.EnumSet
-import kotlin.math.sqrt
 
 /**
- * Extrasensory perception: boxes that show where players, mobs, items and the rest are. Only draws where [MasterSwitch] allows it.
+ * Extrasensory perception: boxes that show where players, mobs, items and the rest are.
  *
  * Also around what the game itself does not draw anymore: small mobs such as chickens are gone from 32 blocks on
  * when the render distance is 8 chunks or less.
  */
-object EntityEsp : FrameListener {
-	const val MAX_RANGE = 512
-
+object EntityEsp : Esp<EntityEsp.Target>(EnumSet.of(Target.PLAYERS, Target.HOSTILE, Target.NEUTRAL)) {
 	/** In menu order. The key is its name in the settings file and in the command. */
-	enum class Target(val label: String, val color: Int) {
+	enum class Target(override val label: String, override val color: Int) : EspTarget {
 		PLAYERS("Players", Colors.MAIN),
 		HOSTILE("Hostile mobs", Colors.RED_VIVID),
 		NEUTRAL("Neutral mobs", Colors.ORANGE_VIVID),
@@ -53,66 +49,11 @@ object EntityEsp : FrameListener {
 		/** Whatever fits nowhere else, so that nothing is ever missing. */
 		OTHER("Other", Colors.GRAY_LIGHT);
 
-		val key = name.lowercase()
+		override val key = name.lowercase()
 	}
 
-	var enabled = false
-	var throughWalls = true
-	var range = 128
-	var tracerRange = 64
-	val targets: EnumSet<Target> = EnumSet.of(Target.PLAYERS, Target.HOSTILE, Target.NEUTRAL)
-
-	/** What gets a line from the crosshair, with or without a box. */
-	val tracerTargets: EnumSet<Target> = EnumSet.noneOf(Target::class.java)
-
-	/** For all of them at once. Switched on, what has a box gets one. */
-	var tracers: Boolean
-		get() = tracerTargets.isNotEmpty()
-		set(on) {
-			if (!on) tracerTargets.clear() else if (tracerTargets.isEmpty()) tracerTargets.addAll(targets)
-		}
-
-	/** What has its name and distance above it, with or without a box. */
-	val labelTargets: EnumSet<Target> = EnumSet.noneOf(Target::class.java)
-
-	/** For all of them at once, like [tracers]. */
-	var labels: Boolean
-		get() = labelTargets.isNotEmpty()
-		set(on) {
-			if (!on) labelTargets.clear() else if (labelTargets.isEmpty()) labelTargets.addAll(targets)
-		}
-
-	/** Entities highlighted in the most recent frame. */
-	@Volatile
-	var lastDrawn = 0
-		private set
-
-	/**
-	 * How strong a box is, with its name, from 0 to 1. Up close it would be in the way, so it grows over the first blocks.
-	 * From half the range on it gets weaker, but it stays visible until the range ends.
-	 */
-	fun strength(distance: Double): Double {
-		val near = NEAR_LEAST + (1 - NEAR_LEAST) * (distance / NEAR).coerceIn(0.0, 1.0)
-		val half = range / 2.0
-		return near * (1 - (1 - LEAST) * ((distance - half) / half).coerceIn(0.0, 1.0))
-	}
-
-	/**
-	 * The same for a tracer. It is not in the way up close. Further away it soon gets weaker and then more slowly, because twice as far there
-	 * are about four times as many mobs, and all their lines come together at the crosshair.
-	 */
-	fun tracerStrength(distance: Double): Double {
-		if (distance <= TRACER_NEAR) return 1.0
-		val left = 1 - ((distance - TRACER_NEAR) / (tracerRange - TRACER_NEAR)).coerceIn(0.0, 1.0)
-		return TRACER_LEAST + (1 - TRACER_LEAST) * left * left
-	}
-
-	override fun onFrame(frame: FrameContext) {
-		lastDrawn = 0
-		if (enabled && MasterSwitch.allowsRestricted) draw(frame)
-	}
-
-	private fun draw(frame: FrameContext) {
+	override fun draw(frame: FrameContext): Int {
+		var drawn = 0
 		val self = frame.camera.entity()
 		val cameraPos = frame.camera.position()
 		// Mobs measure from feet to feet.
@@ -136,7 +77,7 @@ object EntityEsp : FrameListener {
 			val box = entity.boundingBox.move(pos.subtract(entity.position())).orSmall()
 			val color = Draw.faded(target.color, strength(distance))
 
-			lastDrawn++
+			drawn++
 			if (hasBox) Draw.opening(box, color, openness(entity, pos.distanceTo(feet)), throughWalls = throughWalls)
 			if (hasTracer) Draw.tracer(frame, box.center, Draw.faded(target.color, tracerStrength(distance)))
 			if (isUnseen(entity)) Draw.hiddenEye(frame, box.center, strength(distance), labelScale(distance), throughWalls)
@@ -147,6 +88,7 @@ object EntityEsp : FrameListener {
 				Draw.label(label, pos.add(0.0, top, 0.0), Draw.faded(Colors.GRAY_LIGHT, strength(distance)), labelScale(distance), throughWalls)
 			}
 		}
+		return drawn
 	}
 
 	/**
@@ -155,8 +97,7 @@ object EntityEsp : FrameListener {
 	 */
 	fun openness(entity: Entity, distance: Double): Double {
 		val notices = if (classify(entity) == Target.HOSTILE) noticeRange(entity) else null
-		val open = if (notices == null) (CLOSED - distance) / (CLOSED - OPEN) else (notices * sneaking + OPENING - distance) / OPENING
-		return open.coerceIn(0.0, 1.0)
+		return if (notices == null) openness(distance) else ((notices * sneaking + OPENING - distance) / OPENING).coerceIn(0.0, 1.0)
 	}
 
 	/**
@@ -200,39 +141,14 @@ object EntityEsp : FrameListener {
 		else -> Target.OTHER
 	}
 
-	/**
-	 * Further away there are more and more of them, so they get smaller on the screen, down to half. Less in a low window, where the lines
-	 * of the letters would get thinner than a pixel, and nobody could read them.
-	 */
-	private fun labelScale(distance: Double): Float {
-		val least = (READABLE_HEIGHT / Minecraft.getInstance().window.height).coerceIn(0.5, 1.0)
-		return Draw.labelScale(distance) * sqrt(SHRINKING / distance.coerceAtLeast(SHRINKING)).coerceAtLeast(least).toFloat()
-	}
-
 	/** Whether it is invisible, which is worth knowing of a player or a mob. Invisible armor stands and item frames are only decoration. */
 	fun isUnseen(entity: Entity): Boolean = entity.isInvisible && classify(entity) != Target.OTHER
 
 	/** Some things have no size, such as most holograms. */
 	private fun AABB.orSmall(): AABB = if (size < 0.1) AABB.ofSize(center, 0.4, 0.4, 0.4) else this
 
-	private const val LEAST = 0.2
-	private const val NEAR = 10.0
-	private const val NEAR_LEAST = 0.5
-	private const val TRACER_NEAR = 20.0
-	private const val TRACER_LEAST = 0.2
-
-	/** From here on labels get smaller. Before that they do as everything does. */
-	private const val SHRINKING = 14.0
-
-	/** In a window this high, in pixels, labels are as small as they can be read without getting smaller. */
-	private const val READABLE_HEIGHT = 780.0
-
 	/** How far the game's name tag reaches above the entity. */
 	private const val NAME_TAG = 0.5
-
-	/** From where to where a box opens when it is not about being noticed. */
-	private const val CLOSED = 24.0
-	private const val OPEN = 16.0
 
 	/** Over how many blocks before a hostile mob's range its box opens. */
 	private const val OPENING = 8.0

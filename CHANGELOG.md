@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+For Minecraft 26.4 on Fabric. Your settings stay.
+
+- **Storage ESP** is new: boxes, tracers and labels for chests, barrels, shulker boxes, ender chests, hoppers, spawners and other block entities.
+  It has its own switch in the menu, and `/wisp storage` in chat. Like ESP, on Auto it only runs in singleplayer and on servers on your safelist.
+
 ## 1.2.0
 
 For Minecraft 26.4 on Fabric. Your settings stay. For Minecraft 26.3, use 1.1.1.

@@ -38,7 +38,7 @@ At the top is the server you are on:
 
 ### Safelist
 
-ESP and packet control break the rules of most public servers. On Auto they only run
+ESP, Storage ESP and packet control break the rules of most public servers. On Auto they only run
 in singleplayer and on servers on your safelist. Everywhere else the menu marks them "Off here".
 
 Add the server you are on with `Add to safelist`, or type an address on the Server page.
@@ -83,6 +83,23 @@ and the ender dragon have other ways to find you, so their boxes open like the r
 
 The game itself stops drawing small mobs early, so you can see a box without its mob. To see them further away,
 raise `Entity Distance` in the game's video settings.
+
+## Storage ESP
+
+The same for chests and other blocks that hold something, with its own switch and ranges.
+
+| Category | What is in it |
+|---|---|
+| Chests and barrels | Also trapped and copper chests. A double chest has one box |
+| Shulker boxes | All colors |
+| Ender chests | Ender chests |
+| Hoppers and machines | Hoppers, droppers, dispensers, crafters, furnaces, smokers, blast furnaces, brewing stands, and pistons while they move |
+| Pots and shelves | Decorated pots, shelves, chiseled bookshelves |
+| Spawners and vaults | Also trial spawners |
+| Other | Every other block entity, such as signs, banners, beacons and bells |
+
+The first three are on until you change it. It only knows the chunks the server has sent, and not what is inside. When there are more than 500, only the
+nearest 500 are drawn. Chests in minecarts and boats are entities, so those are under `Boats and minecarts` in ESP.
 
 ## Block markers
 
@@ -272,6 +289,7 @@ value it says what changed, such as `ESP: true -> false`.
 | `/wisp esp target [category] [true\|false]` | What has a box |
 | `/wisp esp range [blocks]` | How far boxes reach |
 | `/wisp esp tracers range [blocks]` | How far tracers reach |
+| `/wisp storage ...` | Storage ESP, with everything that `/wisp esp` has |
 | `/wisp mark` | Mark or unmark the block you are looking at; `/wisp mark clear` removes all |
 | `/wisp mark through_walls [true\|false]` | Show block markers through walls |
 | `/wisp chatlock [true\|false]` | Chat lock |
@@ -300,7 +318,7 @@ Nothing is delayed, held or dropped during login or configuration.
 
 | Path | What |
 |---|---|
-| `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp`, `HiddenEye` (the mark for what is invisible), `BlockMarks`, and `WorldRender`, the per-frame hook |
+| `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp` and `StorageEsp` (what has a box), `Esp` (what those two share), `HiddenEye` (the mark for what is invisible), `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |

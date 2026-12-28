@@ -22,6 +22,7 @@ import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
+import net.jerryxf.wisp.client.render.StorageEsp
 import net.jerryxf.wisp.client.render.WorldRender
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
@@ -41,6 +42,7 @@ object WispClient : ClientModInitializer {
 		}
 
 		WorldRender.register(EntityEsp)
+		WorldRender.register(StorageEsp)
 		WorldRender.register(BlockMarks)
 
 		// Delayed packets are released every tick and, for finer timing, every rendered frame.
@@ -54,6 +56,7 @@ object WispClient : ClientModInitializer {
 			ServerInfo.onLeaveWorld(listener.connection)
 			ChatLock.onLeaveWorld()
 			BlockMarks.clear()
+			StorageEsp.onLeaveWorld()
 			MasterSwitch.onLeaveWorld()
 		}
 
