@@ -8,9 +8,8 @@ import net.fabricmc.loader.api.FabricLoader
 import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.chat.ChatLock
 import net.jerryxf.wisp.client.render.BlockMarks
-import net.jerryxf.wisp.client.settings.ServerAccess
+import net.jerryxf.wisp.client.settings.CurrentWorld
 import net.minecraft.client.Minecraft
-import net.minecraft.client.server.IntegratedServer
 import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
 import net.minecraft.core.registries.Registries
@@ -18,7 +17,6 @@ import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.util.StringUtil
 import net.minecraft.world.level.Level
-import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -88,30 +86,14 @@ object Notes {
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 	private val byWorld = LinkedHashMap<String, MutableList<Note>>()
 
-	private var server: IntegratedServer? = null
-	private var serverName = ""
-
 	/** Those of the world the player is in, in the order they were made. */
-	val here: List<Note> get() = world()?.let(byWorld::get).orEmpty()
-
-	/** Where the player is, or null outside of a world. */
-	private fun world(): String? {
-		val minecraft = Minecraft.getInstance()
-		if (minecraft.level == null) return null
-		val own = minecraft.singleplayerServer ?: return "server ${ServerAccess.address ?: minecraft.currentServer?.name ?: "unknown"}"
-		if (own !== server) {
-			server = own
-			// With the seed, because a new world can get the folder of one that was deleted.
-			serverName = "world ${own.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().fileName} ${own.overworld().seed}"
-		}
-		return serverName
-	}
+	val here: List<Note> get() = CurrentWorld.id?.let(byWorld::get).orEmpty()
 
 	fun clean(text: String): String = StringUtil.filterText(text).trim().take(MAX_LENGTH)
 
 	/** Null when there is nothing to note. */
 	fun add(text: String, place: GlobalPos? = null): Note? {
-		val world = world() ?: return null
+		val world = CurrentWorld.id ?: return null
 		val clean = clean(text)
 		if (clean.isEmpty() && place == null) return null
 		return Note(clean, place).also {

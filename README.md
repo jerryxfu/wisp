@@ -138,6 +138,23 @@ them in the world, to save them in your [notes](#notes) and to send them in the 
 `F3` + `C` also works without the zoom, but that is far less exact. A friend can throw the second eye: they press `F3` + `C` and send you what it
 copied, you copy that, and click `[Add friend's throw]`. It does not work on servers that hide the coordinates.
 
+### Timer
+
+Switch on `Speedrun timer` in the menu. It starts by itself in a new singleplayer world in survival. Anywhere else, press `U` or type `/wisp timer start`, and
+the same key stops it and goes on again.
+
+- **In game** goes by the ticks of the world, so it stands still while singleplayer is paused. Runs are compared by this one.
+- **Real** goes on for as long as you are in the world.
+
+It notices by itself when you reach the Nether, a bastion, a fortress, the stronghold and the End, when the dragon dies, and when you go through the portal
+after it, which ends the run. With `Count what friends reach too`, an advancement of anybody on the server counts. What you already had before the run is only
+noticed for the Nether and the End.
+
+Behind each split is how much earlier or later you were than in your best run. There is one best run for playing alone and one for playing with others. Each
+world keeps its own run, so you can go on another day. Everything is in `config/wisp-timer.json`.
+
+### Keys
+
 The keys are under Controls. The game's `F3` + `C` still copies your location as always.
 
 ## Chat lock
@@ -332,6 +349,10 @@ value it says what changed, such as `ESP: true -> false`.
 | `/wisp notes true\|false` | Notes on or off |
 | `/wisp eye` | The eyes you measured, with the links |
 | `/wisp eye calculate\|undo\|clear\|paste` | The same as the links. `paste` is for a friend's throw |
+| `/wisp timer` | The times and splits of this run |
+| `/wisp timer start\|stop\|reset` | Start or go on, stop, or start over |
+| `/wisp timer best` | Your best run. `/wisp timer best clear` forgets it |
+| `/wisp timer true\|false` | Timer on or off |
 | `/wisp chatlock [true\|false]` | Chat lock |
 | `/wisp packets` | What you chose for packets, how many are held, and the recorder |
 | `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
@@ -362,7 +383,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../notes` | `Notes` (what was noted, per world, and its file), `PinnedNotes` (what is on the screen) |
-| `src/client/kotlin/.../speedrun` | `EyeZoom` (the tall picture and the line), `EyeThrows` (what was measured, and the chat), `StrongholdFinder` (the maths) |
+| `src/client/kotlin/.../speedrun` | `EyeZoom` (the tall picture and the line), `EyeThrows` (what was measured, and the chat), `StrongholdFinder` (the maths), `RunTimer` (the run, its splits and the best ones), `TimerDisplay` (what is shown) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |

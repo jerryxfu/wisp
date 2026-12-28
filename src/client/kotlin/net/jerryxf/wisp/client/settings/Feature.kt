@@ -24,6 +24,7 @@ import net.jerryxf.wisp.client.render.EspTarget
 import net.jerryxf.wisp.client.render.StorageEsp
 import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
+import net.jerryxf.wisp.client.speedrun.RunTimer
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -295,13 +296,24 @@ object Features {
 		listOf(Option.Switch("automatic", "Calculate after every eye, without a click", EyeThrows::automatic)),
 	)
 
+	val runTimer = Feature(
+		"timer", "Speedrun timer", "Times how fast you beat the game, with splits and your best run. Press U to start or stop it.",
+		needsPermission = false, RunTimer::enabled,
+		listOf(
+			Option.Switch("automatic", "Start by itself in a new singleplayer world", RunTimer::automatic),
+			Option.Switch("real", "Show real time", RunTimer::showReal),
+			Option.Switch("splits", "Show splits", RunTimer::showSplits),
+			Option.Switch("friends", "Count what friends reach too", RunTimer::friends),
+		),
+	)
+
 	/** How the menu groups them. */
 	val groups = listOf(
 		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks, notes),
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),
-		"Speedrun" to listOf(eyeZoom, eyeThrows),
+		"Speedrun" to listOf(eyeZoom, eyeThrows, runTimer),
 	)
 
 	val all = groups.flatMap { it.second }

@@ -40,6 +40,10 @@ import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.ServerAccess.Place
 import net.jerryxf.wisp.client.speedrun.EyeThrows
+import net.jerryxf.wisp.client.speedrun.Run
+import net.jerryxf.wisp.client.speedrun.RunTimer
+import net.jerryxf.wisp.client.speedrun.TICK_MS
+import net.jerryxf.wisp.client.speedrun.timeText
 import net.minecraft.ChatFormatting
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.network.chat.Component
@@ -83,6 +87,7 @@ object WispCommand {
 					.then(note())
 					.then(notes())
 					.then(eye())
+					.then(timer())
 					.then(chatLock())
 					.then(elytra())
 					.then(server())
@@ -199,6 +204,36 @@ object WispCommand {
 			.then(result("mark", EyeThrows::mark))
 			.then(result("save", EyeThrows::save))
 			.then(result("send", EyeThrows::send))
+	}
+
+	private fun timer(): Node = literal("timer")
+		.executes { ctx -> RunTimer.run?.let { tellRun(ctx, it, "Timer") } ?: say(ctx, "No run yet. /wisp timer start starts one.") }
+		.then(trueOrFalse { ctx, value -> setFlag(ctx, Features.runTimer.name, RunTimer::enabled, value, Features.runTimer) })
+		.then(literal("start").executes { ctx ->
+			RunTimer.enabled = true
+			RunTimer.start()?.let { fail(ctx, it) } ?: run {
+				say(ctx, "Timer: running")
+				warnIfOffHere(ctx, Features.runTimer)
+			}
+		})
+		.then(literal("stop").executes { ctx -> RunTimer.stop()?.let { fail(ctx, it) } ?: say(ctx, "Timer: stopped. Start goes on from here.") })
+		.then(literal("reset").executes { ctx ->
+			val running = RunTimer.run?.state == Run.State.RUNNING
+			RunTimer.reset()
+			if (running) RunTimer.start()
+			say(ctx, if (running) "Timer: started over" else "Timer: cleared")
+		})
+		.then(literal("best")
+			.executes { ctx -> RunTimer.best?.let { tellRun(ctx, it, "Your best") } ?: say(ctx, "No finished run yet.") }
+			.then(literal("clear").executes { ctx ->
+				RunTimer.forgetBest()
+				say(ctx, "Forgot your best run.")
+			}))
+
+	private fun tellRun(ctx: Ctx, run: Run, name: String): Int {
+		say(ctx, "$name: ${timeText(run.ticks * TICK_MS)} in the game, ${timeText(RunTimer.realMs(run))} in real time${if (run.state == Run.State.STOPPED) ", stopped" else ""}")
+		if (run.splits.isNotEmpty()) say(ctx, run.splits.entries.joinToString { (split, time) -> "${split.label} ${timeText(time.ticks * TICK_MS, tenths = false)}" })
+		return 1
 	}
 
 	/** `send` is what the link of a stopped message runs. */

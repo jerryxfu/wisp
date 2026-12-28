@@ -4,5 +4,6 @@
 	"key.wisp.eye_line_right": "Eye zoom: line to the right",
 	"key.wisp.eye_zoom": "Eye zoom (hold)",
 	"key.wisp.menu": "Open menu",
-	"key.wisp.release": "Release held packets"
+	"key.wisp.release": "Release held packets",
+	"key.wisp.timer": "Start or stop the timer"
 }

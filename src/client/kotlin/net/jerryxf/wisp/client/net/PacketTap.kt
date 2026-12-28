@@ -4,6 +4,7 @@ import io.netty.channel.ChannelFutureListener
 import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.health.ServerInfo
 import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.jerryxf.wisp.client.speedrun.RunTimer
 import net.minecraft.network.Connection
 import net.minecraft.network.ConnectionProtocol
 import net.minecraft.network.protocol.Packet
@@ -64,6 +65,7 @@ object PacketTap {
 		val kind = PacketKinds.of(packet.type())
 		val treatment = treatment(kind)
 		val allMs = allMs(PacketDelay.inboundMs)
+		RunTimer.onReceive(packet)
 		ServerHealth.onReceive(
 			packet,
 			heldMs = when (treatment) {

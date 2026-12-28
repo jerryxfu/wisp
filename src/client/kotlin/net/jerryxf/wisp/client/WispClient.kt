@@ -32,6 +32,8 @@ import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.SettingsFile
 import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
+import net.jerryxf.wisp.client.speedrun.RunTimer
+import net.jerryxf.wisp.client.speedrun.TimerDisplay
 import org.spongepowered.asm.mixin.MixinEnvironment
 
 object WispClient : ClientModInitializer {
@@ -40,6 +42,7 @@ object WispClient : ClientModInitializer {
 	override fun onInitializeClient() {
 		SettingsFile.load()
 		Notes.load()
+		RunTimer.load()
 		ClientTickEvents.END_CLIENT_TICK.register { if (++ticks % 20 == 0) SettingsFile.saveIfChanged() }
 		ClientLifecycleEvents.CLIENT_STOPPING.register { SettingsFile.saveIfChanged() }
 
@@ -64,6 +67,7 @@ object WispClient : ClientModInitializer {
 			BlockMarks.clear()
 			StorageEsp.onLeaveWorld()
 			EyeThrows.onLeaveWorld()
+			RunTimer.onLeaveWorld()
 			MasterSwitch.onLeaveWorld()
 		}
 
@@ -76,6 +80,8 @@ object WispClient : ClientModInitializer {
 		PinnedNotes.register()
 		EyeZoom.register()
 		EyeThrows.register()
+		RunTimer.register()
+		TimerDisplay.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		CrashProtection.register()
