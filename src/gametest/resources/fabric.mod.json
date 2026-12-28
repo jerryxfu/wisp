@@ -45,6 +45,10 @@
 			{
 				"value": "net.jerryxf.wisp.test.NotesGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.SpeedrunGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

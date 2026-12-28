@@ -22,6 +22,7 @@ import net.jerryxf.wisp.client.render.EntityEsp
 import net.jerryxf.wisp.client.render.Esp
 import net.jerryxf.wisp.client.render.EspTarget
 import net.jerryxf.wisp.client.render.StorageEsp
+import net.jerryxf.wisp.client.speedrun.EyeZoom
 import kotlin.reflect.KMutableProperty0
 
 /**
@@ -281,12 +282,19 @@ object Features {
 		),
 	)
 
+	val eyeZoom = Feature(
+		"eye_zoom", "Eye zoom", "Hold Z to measure an eye of ender pixel by pixel. You can change the key under Controls.",
+		needsPermission = false, EyeZoom::enabled,
+		listOf(Option.Slider("mouse_speed", "Mouse speed while zooming", EyeZoom::mouseSpeed, 1..30, step = 1, unit = "%", limits = 1..100)),
+	)
+
 	/** How the menu groups them. */
 	val groups = listOf(
 		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks, notes),
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),
+		"Speedrun" to listOf(eyeZoom),
 	)
 
 	val all = groups.flatMap { it.second }

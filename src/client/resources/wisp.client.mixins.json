@@ -3,9 +3,11 @@
 	"package": "net.jerryxf.wisp.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"CameraMixin",
 		"ClientLevelMixin",
 		"ConnectScreenMixin",
 		"ConnectionMixin",
+		"GameRendererMixin",
 		"IrisShadowMixin",
 		"LevelExtractorMixin",
 		"MinecraftMixin",

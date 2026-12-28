@@ -30,6 +30,7 @@ import net.jerryxf.wisp.client.render.WorldRender
 import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.SettingsFile
+import net.jerryxf.wisp.client.speedrun.EyeZoom
 import org.spongepowered.asm.mixin.MixinEnvironment
 
 object WispClient : ClientModInitializer {
@@ -71,6 +72,7 @@ object WispClient : ClientModInitializer {
 		ProtectionPanel.register()
 		NotesPanel.register()
 		PinnedNotes.register()
+		EyeZoom.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		CrashProtection.register()

@@ -1,5 +1,6 @@
 {
 	"key.category.wisp.main": "Wisp",
+	"key.wisp.eye_zoom": "Eye zoom (hold)",
 	"key.wisp.menu": "Open menu",
 	"key.wisp.release": "Release held packets"
 }
