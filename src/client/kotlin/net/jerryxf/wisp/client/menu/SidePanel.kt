@@ -52,6 +52,9 @@ abstract class SidePanel<T>(
 	/** A key that is not typed in a text box. Whether it was used. */
 	protected open fun onKey(event: KeyEvent): Boolean = false
 
+	/** Enter was pressed in this text box, after what was typed is applied. */
+	protected open fun onEnter(box: AbstractWidget) {}
+
 	/** All of the top. A click folds the panel, and dragging moves it. */
 	private val fold by lazy { FoldButton({ unfolded }) { unfolded = !unfolded } }
 
@@ -241,6 +244,7 @@ abstract class SidePanel<T>(
 		val box = focused ?: return !screen.isInputCaptured && onKey(event)
 		// The screen gets nothing while typing, or E would close it. Leaving the box applies what was typed.
 		if (event.isEscape || event.isConfirmation) focus(null) else box.keyPressed(event)
+		if (event.isConfirmation) onEnter(box)
 		return true
 	}
 

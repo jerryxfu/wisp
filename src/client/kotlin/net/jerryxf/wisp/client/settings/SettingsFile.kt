@@ -9,6 +9,7 @@ import net.jerryxf.wisp.Wisp
 import net.jerryxf.wisp.client.baritone.Baritone
 import net.jerryxf.wisp.client.hud.HudLayout
 import net.jerryxf.wisp.client.hud.HudPart
+import net.jerryxf.wisp.client.menu.NotesPanel
 import net.jerryxf.wisp.client.menu.PacketPanel
 import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
@@ -31,14 +32,14 @@ object SettingsFile {
 	private val gson = GsonBuilder().setPrettyPrinting().create()
 	private var saved: JsonObject? = null
 
-	/** All of Wisp back to how it is for a new player, except what they collected: the safelist and saved packets. Baritone's own settings are not Wisp's. */
+	/** All of Wisp back to how it is for a new player, except what they collected: the safelist, saved packets and notes. Baritone's own settings are not Wisp's. */
 	fun resetAll() {
 		MasterSwitch.mode = MasterSwitch.Mode.AUTO
 		Baritone.enabled = true
 		for (feature in Features.all) Features.reset(feature.options + feature.elsewhere + feature.enabled)
 		PacketKinds.all.forEach(PacketKind::reset)
 		HudLayout.parts.forEach(HudPart::reset)
-		for (panel in listOf(PacketPanel, SavedPanel, ProtectionPanel)) panel.unfolded = true
+		for (panel in listOf(PacketPanel, SavedPanel, ProtectionPanel, NotesPanel)) panel.unfolded = true
 	}
 
 	fun load() {
@@ -64,6 +65,7 @@ object SettingsFile {
 		attempt("saved_panel_open") { json.get("saved_panel_open")?.let { SavedPanel.unfolded = it.asBoolean } }
 		attempt("protection_panel_open") { json.get("protection_panel_open")?.let { ProtectionPanel.unfolded = it.asBoolean } }
 		attempt("packet_panel_open") { json.get("packet_panel_open")?.let { PacketPanel.unfolded = it.asBoolean } }
+		attempt("notes_panel_open") { json.get("notes_panel_open")?.let { NotesPanel.unfolded = it.asBoolean } }
 		val features = json.get("features") as? JsonObject ?: return
 		attempt("elytra mode") { (features.get(Features.elytraGuide.id) as? JsonObject)?.let(::joinModes) }
 		attempt("esp categories") { (features.get(Features.entityBoxes.id) as? JsonObject)?.let(::splitCategories) }
@@ -137,6 +139,7 @@ object SettingsFile {
 		addProperty("packet_panel_open", PacketPanel.unfolded)
 		addProperty("saved_panel_open", SavedPanel.unfolded)
 		addProperty("protection_panel_open", ProtectionPanel.unfolded)
+		addProperty("notes_panel_open", NotesPanel.unfolded)
 		add("layout", HudLayout.write())
 		add("servers", JsonArray().also { array -> ServerAccess.servers.forEach(array::add) })
 	}

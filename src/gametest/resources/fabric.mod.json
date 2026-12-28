@@ -41,6 +41,10 @@
 			{
 				"value": "net.jerryxf.wisp.test.StorageGameTest",
 				"adapter": "kotlin"
+			},
+			{
+				"value": "net.jerryxf.wisp.test.NotesGameTest",
+				"adapter": "kotlin"
 			}
 		]
 	}

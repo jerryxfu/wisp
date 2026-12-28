@@ -6,6 +6,9 @@ For Minecraft 26.4 on Fabric. Your settings stay.
 
 - **Storage ESP** is new: boxes, tracers and labels for chests, barrels, shulker boxes, ender chests, hoppers, spawners and other block entities.
   It has its own switch in the menu, and `/wisp storage` in chat. Like ESP, on Auto it only runs in singleplayer and on servers on your safelist.
+- **Notes** are new: write something down for the world or server you are in, also with your coordinates. There is a panel next to your inventory, and
+  `/wisp note` in chat. A note can be pinned to the screen, marked in the world, or sent in the chat.
+- **Block markers** that are far away no longer disappear in the fog.
 
 ## 1.2.0
 

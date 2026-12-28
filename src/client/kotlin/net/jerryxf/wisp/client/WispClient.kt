@@ -13,12 +13,15 @@ import net.jerryxf.wisp.client.health.ServerHealth
 import net.jerryxf.wisp.client.health.ServerInfo
 import net.jerryxf.wisp.client.hud.Alerts
 import net.jerryxf.wisp.client.menu.MenuAccess
+import net.jerryxf.wisp.client.menu.NotesPanel
 import net.jerryxf.wisp.client.menu.PacketPanel
 import net.jerryxf.wisp.client.menu.ProtectionPanel
 import net.jerryxf.wisp.client.menu.SavedPanel
 import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
+import net.jerryxf.wisp.client.notes.Notes
+import net.jerryxf.wisp.client.notes.PinnedNotes
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
@@ -34,6 +37,7 @@ object WispClient : ClientModInitializer {
 
 	override fun onInitializeClient() {
 		SettingsFile.load()
+		Notes.load()
 		ClientTickEvents.END_CLIENT_TICK.register { if (++ticks % 20 == 0) SettingsFile.saveIfChanged() }
 		ClientLifecycleEvents.CLIENT_STOPPING.register { SettingsFile.saveIfChanged() }
 
@@ -65,6 +69,8 @@ object WispClient : ClientModInitializer {
 		PacketPanel.register()
 		SavedPanel.register()
 		ProtectionPanel.register()
+		NotesPanel.register()
+		PinnedNotes.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		CrashProtection.register()

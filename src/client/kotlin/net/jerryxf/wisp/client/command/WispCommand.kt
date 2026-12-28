@@ -26,6 +26,8 @@ import net.jerryxf.wisp.client.net.PacketKinds
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
 import net.jerryxf.wisp.client.net.Treatment
+import net.jerryxf.wisp.client.notes.Note
+import net.jerryxf.wisp.client.notes.Notes
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
@@ -77,6 +79,8 @@ object WispCommand {
 					.then(esp("esp", EntityEsp, EntityEsp.Target.entries, Features.entityBoxes))
 					.then(esp("storage", StorageEsp, StorageEsp.Target.entries, Features.storageBoxes))
 					.then(mark())
+					.then(note())
+					.then(notes())
 					.then(chatLock())
 					.then(elytra())
 					.then(server())
@@ -127,6 +131,50 @@ object WispCommand {
 		}
 		.then(literal("clear").executes { say(it, "Removed ${amount(BlockMarks.clear(), "marker")}") })
 		.then(flag("through_walls", "Block markers through walls", BlockMarks::throughWalls))
+
+	/** `/wisp note <text>`, and `/wisp note here [text]` with the coordinates. */
+	private fun note(): Node = literal("note")
+		.executes { listNotes(it) }
+		.then(literal("here")
+			.executes { noted(it, Notes.addHere("")) }
+			.then(argument("text", StringArgumentType.greedyString()).executes { noted(it, Notes.addHere(StringArgumentType.getString(it, "text"))) }))
+		.then(argument("text", StringArgumentType.greedyString()).executes { noted(it, Notes.add(StringArgumentType.getString(it, "text"))) })
+
+	private fun noted(ctx: Ctx, note: Note?): Int {
+		if (note == null) return fail(ctx, "There is nothing to note.")
+		say(ctx, "Noted: ${note.line}")
+		return warnIfOffHere(ctx, Features.notes)
+	}
+
+	/** What to do with them is not under `note`, where it would be the first word of a new one. */
+	private fun notes(): Node = literal("notes")
+		.executes { listNotes(it) }
+		.then(trueOrFalse { ctx, value -> setFlag(ctx, "Notes", Notes::enabled, value, Features.notes) })
+		.then(numbered("mark") { ctx, note -> Notes.mark(note)?.let { fail(ctx, it) } ?: say(ctx, "${if (Notes.isMarked(note)) "Marked" else "Unmarked"} ${note.line}") })
+		.then(numbered("send") { _, note ->
+			Notes.send(note)
+			1
+		})
+		.then(numbered("pin") { ctx, note ->
+			Notes.pin(note, !note.pinned)
+			say(ctx, "${if (note.pinned) "Pinned" else "Unpinned"} ${note.line}")
+		})
+		.then(numbered("delete") { ctx, note ->
+			Notes.delete(note)
+			say(ctx, "Deleted ${note.line}")
+		})
+
+	private fun numbered(name: String, run: (Ctx, Note) -> Int): Node = literal(name).then(argument("number", IntegerArgumentType.integer(1)).executes { ctx ->
+		val number = IntegerArgumentType.getInteger(ctx, "number")
+		Notes.here.getOrNull(number - 1)?.let { run(ctx, it) } ?: fail(ctx, "There is no note $number. /wisp notes shows them.")
+	})
+
+	private fun listNotes(ctx: Ctx): Int {
+		val notes = Notes.here
+		if (notes.isEmpty()) return say(ctx, "No notes here yet. Add one with /wisp note <text>, or /wisp note here <text> for your coordinates.")
+		for ((index, note) in notes.withIndex()) say(ctx, "${index + 1}. ${note.line}${if (note.pinned) ", pinned" else ""}")
+		return notes.size
+	}
 
 	/** `send` is what the link of a stopped message runs. */
 	private fun chatLock(): Node = literal("chatlock")

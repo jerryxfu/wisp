@@ -15,6 +15,7 @@ import net.jerryxf.wisp.client.net.PacketDelay
 import net.jerryxf.wisp.client.net.PacketFilter
 import net.jerryxf.wisp.client.net.PacketLog
 import net.jerryxf.wisp.client.net.PacketTap
+import net.jerryxf.wisp.client.notes.Notes
 import net.jerryxf.wisp.client.protect.CrashProtection
 import net.jerryxf.wisp.client.render.BlockMarks
 import net.jerryxf.wisp.client.render.EntityEsp
@@ -105,6 +106,7 @@ sealed class Option(val key: String, val name: String) {
 		key: String, name: String,
 		val get: () -> String, val set: (String) -> Boolean,
 		val isLong: Boolean = false,
+		override val empty: String = "none",
 	) : Line(key, name) {
 		override val text get() = get()
 		override fun accept(typed: String) = set(typed)
@@ -229,6 +231,15 @@ object Features {
 		),
 	)
 
+	val notes = Feature(
+		"notes", "Notes", "Your own notes for every world and server, also with coordinates.",
+		needsPermission = false, Notes::enabled,
+		listOf(
+			Option.Switch("panel", "Show the panel in the inventory", Notes::panel),
+			Option.Switch("on_screen", "Show pinned notes on the screen", Notes::onScreen),
+		),
+	)
+
 	/** On the Packets page. */
 	val delayAllSent = Option.Slider("delay_out_ms", "Delay everything sent", PacketDelay::outboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS)
 	val delayAllReceived = Option.Slider("delay_in_ms", "Delay everything received", PacketDelay::inboundMs, 0..2000, step = 50, unit = "ms", limits = 0..PacketDelay.MAX_MS)
@@ -272,7 +283,7 @@ object Features {
 
 	/** How the menu groups them. */
 	val groups = listOf(
-		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks),
+		"Display" to listOf(elytraGuide, serverHealth, entityBoxes, storageBoxes, blockMarks, notes),
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),

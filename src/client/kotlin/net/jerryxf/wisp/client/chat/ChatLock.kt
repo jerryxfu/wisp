@@ -48,15 +48,20 @@ object ChatLock {
 
 	/** Sends one after all. False when it was sent already, or is too long ago. */
 	fun send(number: Int): Boolean {
-		val connection = Minecraft.getInstance().connection ?: return false
-		val message = kept.remove(number) ?: return false
+		if (Minecraft.getInstance().connection == null) return false
+		sendNow(kept.remove(number) ?: return false)
+		return true
+	}
+
+	/** Sends what the player asked for with a click or a command, which cannot be by accident. */
+	fun sendNow(message: String) {
+		val connection = Minecraft.getInstance().connection ?: return
 		sending = true
 		try {
 			connection.sendChat(message)
 		} finally {
 			sending = false
 		}
-		return true
 	}
 
 	/** What was meant for one server should not go to the next. */

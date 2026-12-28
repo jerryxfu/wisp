@@ -188,7 +188,7 @@ class WispClientGameTest : FabricClientGameTest {
 		context.input.setCursorPos(427.0, 400.0) // over the list
 		context.input.scroll(-20.0)
 		context.waitTicks(2)
-		context.click("Expand", index = 6)
+		context.click("Expand", index = 7)
 
 		// Text is applied on Enter, not while typing.
 		context.input.setCursorPos(427.0, 400.0) // over the list
@@ -223,7 +223,9 @@ class WispClientGameTest : FabricClientGameTest {
 		context.click("Search")
 		context.input.pressKey(InputConstants.KEY_BACKSPACE)
 		context.waitTick()
-		check(context.count("Collapse") == 1) { "typing on should unfold it again" }
+		val typed = context.fromClient { it.gui.screen()!!.children().filterIsInstance<EditBox>().first().value }
+		// Without the last word it is also Storage ESP.
+		check(context.count("Collapse") == 2) { "typing on should unfold it again: \"$typed\" leaves ${context.count("Collapse")} unfolded and ${context.count("Expand")} folded" }
 		context.setScreen { WispScreen(null) }
 		context.click("Expand all")
 		check(context.count("Collapse") == Features.all.count { it.options.isNotEmpty() }) { "expand all left something closed" }

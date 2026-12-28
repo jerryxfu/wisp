@@ -10,7 +10,7 @@ Mod Menu. Every feature has a switch, and a click on its row shows its options. 
 options that have every word you type, in any order. Settings are saved in `config/wisp.json`.
 
 `Reset settings` puts everything on the open page back to its default, and `Reset Wisp` at the top does that for all of Wisp. Both ask first. Your
-safelist and saved packets always stay, and Baritone's own settings are only reset on the Baritone page.
+safelist, saved packets and notes always stay, and Baritone's own settings are only reset on the Baritone page.
 
 The master switch in the banner counts for the whole mod. A feature's own switch still has to be on.
 
@@ -105,6 +105,21 @@ nearest 500 are drawn. Chests in minecarts and boats are entities, so those are 
 
 `Shift` + middle click highlights the block you look at in a random color, up to 256 blocks away, and shows how far it is. It goes away by itself, after a minute until you change that,
 or when you do the same again. Markers are gone when you leave. When you change the game's `Pick Block` key, this goes along.
+
+## Notes
+
+Your own notes, separate for every world and server. The panel next to your inventory has them all, with a box for a new one.
+
+| On the panel | What it does |
+|---|---|
+| The text | Click it to change it. Enter applies it |
+| `Add with place` | Adds a note with your coordinates and dimension |
+| `Mark` | Shows its place in the world, like a [block marker](#block-markers), however far away it is |
+| `Send` | Sends it in the chat, to everyone |
+| `Pin` | Shows it on the screen while you play. Move that with `Edit layout` |
+| `×` | Deletes it, and asks first |
+
+They are in `config/wisp-notes.json`.
 
 ## Chat lock
 
@@ -292,6 +307,10 @@ value it says what changed, such as `ESP: true -> false`.
 | `/wisp storage ...` | Storage ESP, with everything that `/wisp esp` has |
 | `/wisp mark` | Mark or unmark the block you are looking at; `/wisp mark clear` removes all |
 | `/wisp mark through_walls [true\|false]` | Show block markers through walls |
+| `/wisp note <text>` | Add a note. `/wisp note here [text]` adds your coordinates too |
+| `/wisp notes` | The notes of this world, with their numbers |
+| `/wisp notes mark\|send\|pin\|delete <number>` | The same as the buttons on the panel. `delete` does not ask |
+| `/wisp notes true\|false` | Notes on or off |
 | `/wisp chatlock [true\|false]` | Chat lock |
 | `/wisp packets` | What you chose for packets, how many are held, and the recorder |
 | `/wisp packets normal\|hold\|drop <packet>` | Choose what happens to a packet |
@@ -321,13 +340,14 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../render` | `Draw` (boxes, lines, tracers, labels on top of vanilla gizmos), `EntityEsp` and `StorageEsp` (what has a box), `Esp` (what those two share), `HiddenEye` (the mark for what is invisible), `BlockMarks`, and `WorldRender`, the per-frame hook |
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
+| `src/client/kotlin/.../notes` | `Notes` (what was noted, per world, and its file), `PinnedNotes` (what is on the screen) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
 | `src/client/kotlin/.../hud` | `HudPart` (a part of the display and its place), `HudLayout` (all of them), `Alerts` (the signs that something is wrong, stacked), `LayoutScreen` (moves them), `GuardedElement` (switches a part off when drawing it fails, instead of closing the game), `Shapes` |
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
-| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel` and `ProtectionPanel`, the panels in the inventory |
+| `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel`, `ProtectionPanel` and `NotesPanel`, the panels in the inventory |
 | `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `IrisShadowMixin` (which ones have a shadow with Iris), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel) |
 | `src/gametest` | End-to-end test that runs against a real client |
 

@@ -5,10 +5,13 @@ import net.jerryxf.wisp.client.settings.MasterSwitch
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.core.GlobalPos
+import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.EntityHitResult
 import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -21,6 +24,12 @@ object BlockMarks : FrameListener {
 	/** How far away a block can be to mark it. */
 	private const val REACH = 256.0
 
+	/** Slightly larger than a block, to stay out of its faces. */
+	private const val BOX = 1.004
+
+	/** Of one that is drawn nearer than it is. */
+	private const val SMALLEST = 0.5
+
 	/** The last seconds, in which it fades. */
 	private const val FADE = 3.0
 
@@ -30,7 +39,8 @@ object BlockMarks : FrameListener {
 		Colors.TEAL_VIVID, Colors.BLUE_VIVID, Colors.PURPLE_VIVID, Colors.PINK_VIVID,
 	)
 
-	private class Mark(val since: Long, val color: Int)
+	/** [name] is shown with the distance. */
+	private class Mark(val since: Long, val color: Int, val name: String)
 
 	/** The same place in another dimension is another block. */
 	private val marks = LinkedHashMap<GlobalPos, Mark>()
@@ -49,13 +59,16 @@ object BlockMarks : FrameListener {
 	val count: Int get() = marks.size
 
 	/** Adds the position, or removes it if it was already marked. Returns true when it is now marked. */
-	fun toggle(pos: BlockPos): Boolean {
-		val key = GlobalPos(Minecraft.getInstance().level?.dimension() ?: return false, pos.immutable())
-		if (marks.remove(key) != null) return false
+	fun toggle(pos: BlockPos): Boolean = toggle(GlobalPos(Minecraft.getInstance().level?.dimension() ?: return false, pos.immutable()))
+
+	fun toggle(place: GlobalPos, name: String = ""): Boolean {
+		if (marks.remove(place) != null) return false
 		lastColor = (COLORS - lastColor).random()
-		marks[key] = Mark(System.nanoTime(), lastColor)
+		marks[place] = Mark(System.nanoTime(), lastColor, name)
 		return true
 	}
+
+	fun isMarked(place: GlobalPos): Boolean = place in marks
 
 	fun clear(): Int = marks.size.also { marks.clear() }
 
@@ -85,9 +98,17 @@ object BlockMarks : FrameListener {
 			val pos = place.pos
 			val strength = (left(mark.since) / FADE).coerceIn(0.0, 1.0)
 			val color = Draw.faded(mark.color, strength)
-			Draw.block(pos, color, fillAlpha = 0.25f, throughWalls = throughWalls)
-			val away = Vec3.atCenterOf(pos).distanceTo(frame.camera.position())
-			if (distance && away > 6) Draw.label("${away.roundToInt()} m", Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), Draw.faded(Colors.TEXT, strength), Draw.labelScale(away), throughWalls)
+			val camera = frame.camera.position()
+			val away = Vec3.atCenterOf(pos).distanceTo(camera)
+			// Far away it would disappear in the fog, so it is drawn nearer, in the same direction and as large as it would look there.
+			// Not when walls hide it, because then it could come in front of one.
+			val limit = if (throughWalls) min(REACH, Minecraft.getInstance().options.effectiveRenderDistance * 8.0) else REACH
+			val shown = min(away, limit)
+			val center = if (away <= limit) Vec3.atCenterOf(pos) else camera.add(Vec3.atCenterOf(pos).subtract(camera).scale(shown / away))
+			val size = max(BOX * shown / away, SMALLEST)
+			Draw.box(AABB.ofSize(center, size, size, size), color, fillAlpha = 0.25f, throughWalls = throughWalls)
+			val label = listOfNotNull(mark.name.ifEmpty { null }, if (distance) "${away.roundToInt()} m" else null).joinToString(" ")
+			if (label.isNotEmpty() && away > 6) Draw.label(label, center.add(0.0, 0.5, 0.0), Draw.faded(Colors.TEXT, strength), Draw.labelScale(shown), throughWalls)
 		}
 	}
 }
