@@ -21,9 +21,6 @@ import kotlin.math.sqrt
  * block entities, so no blocks are searched. What is inside is only known to the server until the player opens it.
  */
 object StorageEsp : Esp<StorageEsp.Target>(EnumSet.of(Target.CHESTS, Target.SHULKERS, Target.ENDER_CHESTS)) {
-	/** Only the nearest are drawn. Thousands of boxes would be slow. */
-	const val MOST = 500
-
 	/** In menu order. */
 	enum class Target(override val label: String, override val color: Int, vararg val types: BlockEntityType<*>) : EspTarget {
 		/** Copper chests are ordinary chests here. */
@@ -54,7 +51,6 @@ object StorageEsp : Esp<StorageEsp.Target>(EnumSet.of(Target.CHESTS, Target.SHUL
 		val isGone get() = block.isRemoved || otherHalf?.isRemoved == true
 	}
 
-	/** From near to far. */
 	private var found = emptyList<Found>()
 	private var foundIn: ClientLevel? = null
 	private var foundAt = 0L
@@ -98,7 +94,7 @@ object StorageEsp : Esp<StorageEsp.Target>(EnumSet.of(Target.CHESTS, Target.SHUL
 
 	private fun isChosen(target: Target) = target in targets || target in tracerTargets || target in labelTargets
 
-	/** The nearest of what is switched on. */
+	/** All of what is switched on and in range. */
 	private fun search(level: ClientLevel, from: Vec3): List<Found> {
 		val chunks = level.chunkSource
 		val middleX = SectionPos.blockToSectionCoord(from.x)
@@ -107,7 +103,7 @@ object StorageEsp : Esp<StorageEsp.Target>(EnumSet.of(Target.CHESTS, Target.SHUL
 		val loaded = sqrt(chunks.maxChunksCount.toDouble()).toInt() / 2 + 1
 		val radius = (max(range, tracerRange) / 16 + 1).coerceAtMost(loaded)
 
-		val all = ArrayList<Pair<Found, Double>>()
+		val all = ArrayList<Found>()
 		for (x in middleX - radius..middleX + radius) for (z in middleZ - radius..middleZ + radius) {
 			val chunk = chunks.getChunk(x, z, ChunkStatus.FULL, false) ?: continue
 			for (block in chunk.blockEntities.values) {
@@ -117,10 +113,10 @@ object StorageEsp : Esp<StorageEsp.Target>(EnumSet.of(Target.CHESTS, Target.SHUL
 				if ((!hasBox && !hasTracer) || block.isRemoved) continue
 				val one = find(level, block, target) ?: continue
 				val distance = one.center.distanceTo(from)
-				if ((hasBox && distance <= range) || (hasTracer && distance <= tracerRange)) all += one to distance
+				if ((hasBox && distance <= range) || (hasTracer && distance <= tracerRange)) all += one
 			}
 		}
-		return all.sortedBy { it.second }.take(MOST).map { it.first }
+		return all
 	}
 
 	/** Null for the right half of a double chest, because the left half is there for both. */

@@ -32,6 +32,7 @@ import net.jerryxf.wisp.client.settings.ServerAccess
 import net.jerryxf.wisp.client.settings.SettingsFile
 import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
+import net.jerryxf.wisp.client.speedrun.PieDisplay
 import net.jerryxf.wisp.client.speedrun.RunTimer
 import net.jerryxf.wisp.client.speedrun.TimerDisplay
 import org.spongepowered.asm.mixin.MixinEnvironment
@@ -82,6 +83,7 @@ object WispClient : ClientModInitializer {
 		EyeThrows.register()
 		RunTimer.register()
 		TimerDisplay.register()
+		PieDisplay.register()
 		ElytraHud.register()
 		ServerHealth.register()
 		CrashProtection.register()

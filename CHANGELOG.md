@@ -9,6 +9,7 @@ For Minecraft 26.4 on Fabric. Your settings stay.
 - **Notes** are new: write something down for the world or server you are in, also with your coordinates. There is a panel next to your inventory, and
   `/wisp note` in chat. A note can be pinned to the screen, marked in the world, or sent in the chat.
 - **Eye zoom** is new: hold `Z` to see an eye of ender pixel by pixel, as speedrunners do.
+- **Pie chart** is new: next to the eye zoom, it shows when there are spawners or chests in the direction you look.
 - **Stronghold calculator** is new: press `F3` + `C` while you look at an eye, and click `[Calculate]` in the chat. Two eyes are nearly always enough.
 - **Speedrun timer** is new: real and in-game time, automatic splits and your best run. It is off until you switch it on.
 - **Block markers** that are far away no longer disappear in the fog.

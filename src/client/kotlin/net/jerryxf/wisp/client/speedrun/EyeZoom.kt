@@ -14,11 +14,15 @@ import net.jerryxf.wisp.client.hud.GuardedElement
 import net.jerryxf.wisp.client.menu.Colors
 import net.jerryxf.wisp.client.menu.MenuAccess
 import net.jerryxf.wisp.client.settings.MasterSwitch
+import net.minecraft.client.Camera
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.renderer.culling.Frustum
+import org.joml.Matrix4f
 import kotlin.math.abs
 import kotlin.math.atan
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.tan
 
@@ -41,6 +45,9 @@ object EyeZoom {
 	private const val ROWS = 2080
 
 	private const val NAME = "Eye zoom"
+
+	/** In blocks. Further than the game draws. */
+	private const val FURTHEST = 4096f
 
 	val key = KeyMapping("key.wisp.eye_zoom", InputConstants.KEY_Z, MenuAccess.category)
 
@@ -100,6 +107,19 @@ object EyeZoom {
 		}
 	}
 
+	/**
+	 * The strip of the world that is in the picture, and above and below it as far as without the zoom. Null when there is none. The game
+	 * itself goes on with a normal view to choose which chunks it draws: it only looks again after a turn, and there would be holes.
+	 */
+	@JvmStatic
+	fun strip(camera: Camera): Frustum? {
+		val target = target ?: return null
+		val height = Math.toRadians(max(FOV, Minecraft.getInstance().options.fov().get().toFloat()).toDouble()).toFloat()
+		val shape = Matrix4f().perspective(height, target.width.toFloat() / target.height, 0.05f, FURTHEST, false)
+		val position = camera.position()
+		return Frustum(camera.getViewRotationMatrix(Matrix4f()), shape).also { it.prepare(position.x, position.y, position.z) }
+	}
+
 	private fun draw(graphics: GuiGraphicsExtractor) {
 		val target = target ?: return
 		val picture = target.colorTextureView ?: return
@@ -124,6 +144,7 @@ object EyeZoom {
 		graphics.blit(picture, sampler, left, top, right, bottom, 0.5f - u, 0.5f + u, 0.5f + v, 0.5f - v)
 		graphics.outline(left - 1, top - 1, right - left + 2, bottom - top + 2, Colors.MAIN)
 
+		PieDisplay.drawBeside(graphics, width / 2 + half, width)
 		val font = Minecraft.getInstance().font
 		for (index in 0 until PIXELS) {
 			val number = if (index < PIXELS / 2) PIXELS / 2 - index else index - PIXELS / 2 + 1

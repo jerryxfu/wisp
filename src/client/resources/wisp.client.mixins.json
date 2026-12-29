@@ -14,7 +14,8 @@
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"ParticleEngineMixin",
-		"ParticlePacketMixin"
+		"ParticlePacketMixin",
+		"ProfilerPieChartMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

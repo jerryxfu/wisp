@@ -94,9 +94,9 @@ class StorageGameTest : FabricClientGameTest {
 			context.expect(0, "safe only") { MasterSwitch.mode = MasterSwitch.Mode.SAFE_ONLY }
 			context.expect(3, "auto") { MasterSwitch.mode = MasterSwitch.Mode.AUTO }
 
-			// --- never more than the nearest --------------------------------------------------------
+			// --- a large storage room ---------------------------------------------------------------
 			run("fill ${border - 12} ${y + 5} ${z + 20} ${border + 12} ${y + 9} ${z + 24} minecraft:barrel")
-			context.expect(StorageEsp.MOST, "a storage room") {
+			context.expect(3 + 25 * 5 * 5, "a storage room") {
 				StorageEsp.range = 128
 				only(Target.CHESTS)
 			}

@@ -40,7 +40,7 @@ object NotesPanel : SidePanel<Note>(
 	private var draft = ""
 	private val newText by lazy { LineBox(Option.Text("draft", "New note", { draft }, { draft = it; true }, empty = "New note"), 10).also { it.height = BUTTON } }
 	private val add by lazy { FlatButton("Add", 10, BUTTON) { if (Notes.add(draft) != null) draft = "" } }
-	private val addHere by lazy { FlatButton("Add with place", 10, BUTTON) { if (Notes.addHere(draft) != null) draft = "" } }
+	private val addHere by lazy { FlatButton("Add with location", 10, BUTTON) { if (Notes.addHere(draft) != null) draft = "" } }
 
 	override val isShown get() = Notes.enabled && Notes.panel && Features.notes.allowed
 	override val items get() = Notes.here
@@ -82,7 +82,7 @@ object NotesPanel : SidePanel<Note>(
 	override fun placeFoot(left: Int, right: Int, top: Int): List<AbstractWidget> {
 		newText.width = right - left
 		newText.setPosition(left, top)
-		add.width = 34
+		add.width = 26
 		add.setPosition(left, top + BUTTON + GAP)
 		addHere.width = right - left - add.width - GAP
 		addHere.setPosition(add.right + GAP, top + BUTTON + GAP)

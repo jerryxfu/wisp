@@ -98,8 +98,8 @@ The same for chests and other blocks that hold something, with its own switch an
 | Spawners and vaults | Also trial spawners |
 | Other | Every other block entity, such as signs, banners, beacons and bells |
 
-The first three are on until you change it. It only knows the chunks the server has sent, and not what is inside. When there are more than 500, only the
-nearest 500 are drawn. Chests in minecarts and boats are entities, so those are under `Boats and minecarts` in ESP.
+The first three are on until you change it. It only knows the chunks the server has sent, and not what is inside.
+Chests in minecarts and boats are entities, so those are under `Boats and minecarts` in ESP.
 
 ## Block markers
 
@@ -113,8 +113,8 @@ Your own notes, separate for every world and server. The panel next to your inve
 | On the panel | What it does |
 |---|---|
 | The text | Click it to change it. Enter applies it |
-| `Add with place` | Adds a note with your coordinates and dimension |
-| `Mark` | Shows its place in the world, like a [block marker](#block-markers), however far away it is |
+| `Add with location` | Adds a note with your coordinates and dimension |
+| `Mark` | Shows its location in the world, like a [block marker](#block-markers), however far away it is |
 | `Send` | Sends it in the chat, to everyone |
 | `Pin` | Shows it on the screen while you play. Move that with `Edit layout` |
 | `×` | Deletes it, and asks first |
@@ -137,6 +137,14 @@ them in the world, to save them in your [notes](#notes) and to send them in the 
 
 `F3` + `C` also works without the zoom, but that is far less exact. A friend can throw the second eye: they press `F3` + `C` and send you what it
 copied, you copy that, and click `[Add friend's throw]`. It does not work on servers that hide the coordinates.
+
+### Pie chart
+
+On the right in the eye zoom is a part of the game's own pie chart of `F3`: what it does to get the world ready to draw. Only what is in view counts, and in
+the zoom that is a narrow strip. So near a stronghold, look around and watch `Block entities`: when it goes up, a spawner or chests are that way, also behind
+walls. The number is small: a single spawner makes it go from about 0.7% to 3%. `In view` is how many entities are in that strip, of all there are.
+
+`Show without the eye zoom too` keeps it on the screen, where it counts everything you see. You can move that one with `Edit layout`.
 
 ### Timer
 
@@ -383,7 +391,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../net` | `PacketTap` (every packet passes here), `PacketKinds` (every kind and what you chose for it), `PacketNames` (what they do, in plain words), `PacketDelay` (what waits), `PacketForm` (takes a packet apart and makes a new one), `OwnPackets` (sent and saved by you), `PacketLog`, `PacketFilter`, `PacketDescriber` |
 | `src/client/kotlin/.../flight` | `ElytraGuide` (where to look), `ElytraHud` (what is shown), `PaceSlider` (the slider under the instruction), `BoostIcon` (the firework rocket), `TerrainWarning` (whether a crash or a stall is coming, and the way out), `PathMarker` (the little plane), `ElytraTime` (how long the elytra lasts) |
 | `src/client/kotlin/.../notes` | `Notes` (what was noted, per world, and its file), `PinnedNotes` (what is on the screen) |
-| `src/client/kotlin/.../speedrun` | `EyeZoom` (the tall picture and the line), `EyeThrows` (what was measured, and the chat), `StrongholdFinder` (the maths), `RunTimer` (the run, its splits and the best ones), `TimerDisplay` (what is shown) |
+| `src/client/kotlin/.../speedrun` | `EyeZoom` (the tall picture and the line), `EyeThrows` (what was measured, and the chat), `StrongholdFinder` (the maths), `RunTimer` (the run, its splits and the best ones), `TimerDisplay` (what is shown), `PieDisplay` (the pie chart) |
 | `src/client/kotlin/.../chat` | `ChatLock` (messages that wait for a click) |
 | `src/client/kotlin/.../protect` | `CrashProtection` (what is left out when there is too much) |
 | `src/client/kotlin/.../health` | `HealthMeter` (what the packets say about the server), `ServerHealth` (the ping it sends and what is shown), `ServerInfo` (what the server tells about itself) |
@@ -391,7 +399,7 @@ Nothing is delayed, held or dropped during login or configuration.
 | `src/client/kotlin/.../settings` | `Features` (every feature and its options), `MasterSwitch` (what may run now), `ServerAccess` (where you are and the safelist), `SettingsFile` |
 | `src/client/kotlin/.../baritone` | `BaritoneSettings` (the only code that touches Baritone, and only its `baritone.api`), `Baritone` (what the menu gets from it) |
 | `src/client/kotlin/.../menu` | `WispScreen`, its rows and widgets, `MenuAccess`, the ways to open it, `PacketScreen`, the actions of one packet, and `PacketPanel`, `SavedPanel`, `ProtectionPanel` and `NotesPanel`, the panels in the inventory |
-| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `IrisShadowMixin` (which ones have a shadow with Iris), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel, and the slow mouse of the eye zoom), `GameRendererMixin` and `CameraMixin` (the tall picture of the eye zoom), `KeyboardHandlerMixin` (F3 + C) |
+| `src/client/java/.../mixin` | `ConnectionMixin` (packets in and out), `ConnectScreenMixin` (which server), `LevelExtractorMixin` (frame hook, and which entities are drawn), `IrisShadowMixin` (which ones have a shadow with Iris), `ParticleEngineMixin` and `ParticlePacketMixin` (particle limit), `ClientLevelMixin` (freezes hidden entities), `MinecraftMixin` (Shift and a middle click), `MouseHandlerMixin` (Shift and the mouse wheel, and the slow mouse of the eye zoom), `GameRendererMixin` and `CameraMixin` (the tall picture of the eye zoom), `KeyboardHandlerMixin` (F3 + C), `ProfilerPieChartMixin` (what the pie chart shows) |
 | `src/gametest` | End-to-end test that runs against a real client |
 
 To add something to the display, draw it through a `GuardedElement`, and give it a `HudPart` in `HudLayout` to make it movable.

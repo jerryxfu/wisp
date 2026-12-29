@@ -73,7 +73,7 @@ class NotesGameTest : FabricClientGameTest {
 			check(context.lines().last() == "eat" && context.lines().size == 5) { "Enter did not add it: ${context.lines()}" }
 			context.press("New note")
 			context.input.typeChars("Farm")
-			context.press("Add with place")
+			context.press("Add with location")
 			check(context.lines().last() == "Farm: $at (Overworld)" && context.lines().size == 6) { "not added with a place: ${context.lines()}" }
 			context.press("Add")
 			check(context.lines().size == 6) { "an empty note was added" }

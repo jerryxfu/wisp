@@ -24,6 +24,7 @@ import net.jerryxf.wisp.client.render.EspTarget
 import net.jerryxf.wisp.client.render.StorageEsp
 import net.jerryxf.wisp.client.speedrun.EyeThrows
 import net.jerryxf.wisp.client.speedrun.EyeZoom
+import net.jerryxf.wisp.client.speedrun.PieDisplay
 import net.jerryxf.wisp.client.speedrun.RunTimer
 import kotlin.reflect.KMutableProperty0
 
@@ -208,7 +209,7 @@ object Features {
 	private val espTargets = espTargets(EntityEsp, EntityEsp.Target.entries)
 
 	val entityBoxes = Feature(
-		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around entities and lines to them.",
+		"entity_boxes", "Extrasensory perception (ESP)", "Boxes around entities.",
 		needsPermission = true, EntityEsp::enabled,
 		espRanges(EntityEsp) + espTargets,
 		elsewhere = espTargets.flatMap { it.more },
@@ -218,7 +219,7 @@ object Features {
 	private val storageTargets = espTargets(StorageEsp, StorageEsp.Target.entries)
 
 	val storageBoxes = Feature(
-		"storage_boxes", "Storage ESP", "Boxes around chests and other storage, and lines to them.",
+		"storage_boxes", "Storage ESP", "Boxes around storage block entities.",
 		needsPermission = true, StorageEsp::enabled,
 		espRanges(StorageEsp) + storageTargets,
 		elsewhere = storageTargets.flatMap { it.more },
@@ -235,7 +236,7 @@ object Features {
 	)
 
 	val notes = Feature(
-		"notes", "Notes", "Your own notes for every world and server, also with coordinates.",
+		"notes", "Notes", "Your own notes for every world, optionally with a location.",
 		needsPermission = false, Notes::enabled,
 		listOf(
 			Option.Switch("panel", "Show the panel in the inventory", Notes::panel),
@@ -290,6 +291,12 @@ object Features {
 		listOf(Option.Slider("mouse_speed", "Mouse speed while zooming", EyeZoom::mouseSpeed, 1..30, step = 1, unit = "%", limits = 1..100)),
 	)
 
+	val pie = Feature(
+		"pie", "Pie chart", "Shows in the eye zoom when there are spawners or chests that way. It is a part of the pie chart of F3.",
+		needsPermission = false, PieDisplay::enabled,
+		listOf(Option.Switch("always", "Show without the eye zoom too", PieDisplay::always)),
+	)
+
 	val eyeThrows = Feature(
 		"stronghold", "Stronghold calculator", "Look at an eye of ender and press F3 + C. The chat then says where the stronghold is.",
 		needsPermission = false, EyeThrows::enabled,
@@ -313,7 +320,7 @@ object Features {
 		"Packets" to listOf(packetControl, packetLog),
 		"Chat" to listOf(chatLock),
 		"Protection" to listOf(crashProtection),
-		"Speedrun" to listOf(eyeZoom, eyeThrows, runTimer),
+		"Speedrun" to listOf(eyeZoom, pie, eyeThrows, runTimer),
 	)
 
 	val all = groups.flatMap { it.second }
